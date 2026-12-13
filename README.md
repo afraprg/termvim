@@ -189,6 +189,12 @@ Termvim is a complete terminal without it.
 **Is it free?** Yes, and open source under the MIT license. If you use the assistant,
 your AI provider bills you for what it uses.
 
+**Can I use Touch ID instead of my password for `sudo`?** Yes, if you want to. It's a
+macOS setting that's off by default. Open **Settings → General → Touch ID for sudo**,
+copy the one-line command and run it once in a terminal; macOS asks for your password
+one last time. The same place shows whether it's on and how to turn it off. Termvim
+only reads `/etc/pam.d/sudo_local` and never changes it for you.
+
 ## Privacy
 
 Termvim has no accounts, analytics or tracking. It connects to the internet only:

@@ -89,6 +89,7 @@ private struct GeneralSettings: View {
             Text("Programs can never read the clipboard through escape sequences.")
                 .font(.caption).foregroundStyle(.secondary)
             }
+            SudoTouchIDSection()
         }
         .formStyle(.grouped)
         .onAppear { defaultCwd = app.coreString("defaultCwd") }
@@ -96,6 +97,58 @@ private struct GeneralSettings: View {
 
     private func saveCwd() {
         app.setCoreSetting("defaultCwd", defaultCwd.isEmpty ? nil : (defaultCwd as NSString).expandingTildeInPath)
+    }
+}
+
+/// Optional Touch ID for sudo. Termvim only reads /etc/pam.d/sudo_local; the
+/// user turns it on or off by running the shown command themselves.
+private struct SudoTouchIDSection: View {
+    @State private var enabled = SudoTouchID.isEnabled()
+    @State private var copied = false
+    private let tick = Timer.publish(every: 2, on: .main, in: .common).autoconnect()
+
+    private var command: String { enabled ? SudoTouchID.disableCommand : SudoTouchID.enableCommand }
+
+    var body: some View {
+        Section("Touch ID for sudo") {
+            if !SudoTouchID.isSupported {
+                Text("This version of macOS doesn't include Touch ID for sudo.")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else {
+                LabeledContent("Status") {
+                    Label(enabled ? "On" : "Off", systemImage: enabled ? "touchid" : "key")
+                        .foregroundStyle(enabled ? Color.green : Color.secondary)
+                }
+                Text(enabled
+                     ? "When a command runs sudo, macOS asks for your fingerprint first and falls back to your password. To turn it off, run this command in a terminal."
+                     : "Optional. To use your fingerprint instead of your password when a command runs sudo, run this command once in a terminal. macOS asks for your password one last time.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(command)
+                    .font(.system(size: 11, design: .monospaced))
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(0.06)))
+                HStack {
+                    Text("This is a macOS setting for every terminal on this Mac. Termvim only reads \(SudoTouchID.configPath) and never changes it. On a paired phone the fingerprint request shows on this Mac, so type the password on the phone instead.")
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Spacer()
+                    Button(copied ? "Copied" : "Copy Command") {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(command, forType: .string)
+                        copied = true
+                    }
+                }
+            }
+        }
+        .onReceive(tick) { _ in refresh() }
+        .onAppear(perform: refresh)
+    }
+
+    private func refresh() {
+        let now = SudoTouchID.isEnabled()
+        if now != enabled { enabled = now; copied = false }
     }
 }
 

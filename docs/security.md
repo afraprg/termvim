@@ -82,6 +82,7 @@ Boundaries:
 | AI: runaway runs | Limits on tool calls (40), model turns (60), run time (30 min), per-command time (60 s, at most 600 s), output and concurrent runs (3); Stop interrupts the command with Ctrl-C. |
 | Update check | At most one `GET` a day to `api.github.com` for the latest release, with no cookies, cache or identifying data (only `User-Agent: Termvim/<version>`); can be turned off in Settings. The response is parsed as data: the version must be numeric, and the only link the app opens (in the browser, on **Download**) must be a `https://github.com/afraprg/termvim/releases/` page. Nothing is downloaded or installed automatically. |
 | Privilege | No root, no helper tools, no entitlement requests. Termvim never asks for Full Disk Access or Accessibility. Shells run as the user with the app's environment, minus the core's own and tunnel credential variables (`TERMVIM_CORE_TOKEN`, `NGROK_AUTHTOKEN`, `TUNNEL_TOKEN`), plus `TERM`, `COLORTERM`, `TERM_PROGRAM`. |
+| Touch ID for `sudo` (optional) | A macOS setting: an `auth sufficient pam_tid.so` line in `/etc/pam.d/sudo_local`. Termvim only reads that file to show the status in Settings, and shows the command for the user to run; it never edits it or runs anything as admin. A `sudo` started from a paired phone shows the fingerprint request on the Mac, so only approve a request you started; the phone can type the password instead. |
 
 ## 3. Pairing flow
 
