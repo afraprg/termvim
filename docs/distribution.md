@@ -25,7 +25,7 @@ scripts/build.sh --universal     # build/Termvim.app
 scripts/package-dmg.sh           # build/Termvim-<version>.dmg (Applications shortcut, UDZO)
 ```
 
-The version comes from `TERMVIM_VERSION` (default `0.1.0`). `scripts/build.sh` writes it
+The version comes from `TERMVIM_VERSION` (default `0.1.1`). `scripts/build.sh` writes it
 to `CFBundleShortVersionString` and stamps it into `termvimd` (`-X main.version`).
 
 ## Signing and notarization

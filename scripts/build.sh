@@ -14,7 +14,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="${TERMVIM_BUILD_DIR:-$ROOT/build}"  # TERMVIM_BUILD_DIR: build elsewhere
 APP="$OUT/Termvim.app"
-VERSION="${TERMVIM_VERSION:-0.1.0}"
+VERSION="${TERMVIM_VERSION:-0.1.1}"
 UNIVERSAL=0
 SKIP_WEB=0
 for a in "$@"; do
