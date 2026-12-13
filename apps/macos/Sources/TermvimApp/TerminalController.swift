@@ -123,6 +123,35 @@ final class TermView: TerminalView {
         return v === self || v is NSControl || v.acceptsFirstResponder ? v : self
     }
 
+    // MARK: - Cursor
+    //
+    // The cursor never blinks. With Metal on, every blink is a frame, and
+    // in a full-screen window those idle frames hold all of the layer's
+    // drawables. Each key then waited up to ~0.5 s: SwiftTerm resets the
+    // blink on key down under the lock its render thread holds while it
+    // waits for a drawable. A blinking style a program asks for (DECSCUSR,
+    // e.g. vim or a shell's vi mode) is stored as its steady form: the
+    // Metal renderer reads the style from the terminal, not from the view.
+
+    nonisolated static func steady(_ style: CursorStyle) -> CursorStyle {
+        switch style {
+        case .blinkBlock: return .steadyBlock
+        case .blinkUnderline: return .steadyUnderline
+        case .blinkBar: return .steadyBar
+        default: return style
+        }
+    }
+
+    /// Called by the terminal, under its lock, after it stored `newStyle`.
+    nonisolated override func cursorStyleChanged(source: Terminal, newStyle: CursorStyle) {
+        let steady = Self.steady(newStyle)
+        if steady != newStyle {
+            source.setCursorStyle(steady) // stores it and calls back with the steady style
+            return
+        }
+        super.cursorStyleChanged(source: source, newStyle: newStyle)
+    }
+
     override func send(source: Terminal, data: ArraySlice<UInt8>) {
         guard answersQueries else { return }
         super.send(source: source, data: data)
@@ -257,6 +286,7 @@ final class TerminalController: NSObject, ObservableObject, TerminalViewDelegate
         term.terminalDelegate = self
         term.optionAsMetaKey = Prefs.optionAsMeta
         term.allowMouseReporting = true
+        term.setCursorStyle(.steadyBlock) // see TermView.cursorStyleChanged
         applyAppearance()
         term.resize(cols: 80, rows: 24) // establishes localCols/localRows for cell metrics
         LaunchClock.mark("terminal view: ready")

@@ -81,6 +81,10 @@ Run the app against a scratch data dir: `TERMVIM_DATA_DIR=/tmp/x build/Termvim.a
   `applicationWillFinishLaunching` is too late.
 - Terminals draw with Metal (`TERMVIM_METAL=0` for CoreText). Measure drawing with
   `scripts/bench-render.sh`.
+- The cursor never blinks (`TermView.cursorStyleChanged` stores blinking styles as
+  steady). In a full-screen window, Metal blink frames hold every drawable and each
+  key down waits up to ~0.5 s behind SwiftTerm's render lock. Check fullscreen typing
+  after a SwiftTerm upgrade before letting the cursor blink again.
 - With Metal on, SwiftTerm draws in a subview that covers the terminal and cannot be
   first responder, so clicks would not focus a pane. `TermView.hitTest` sends those
   clicks to the terminal; check split-pane click focus after any SwiftTerm upgrade.
