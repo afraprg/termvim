@@ -77,14 +77,8 @@ tracking, no admin rights.
 1. [Download `Termvim.dmg`](https://github.com/afraprg/termvim/releases/latest/download/Termvim.dmg)
    and open it.
 2. Drag **Termvim** to **Applications**.
-3. Open Termvim. This build isn't notarized by Apple yet, so macOS blocks the first
-   launch. Open **System Settings ▸ Privacy & Security**, scroll down and choose
-   **Open Anyway** next to Termvim. You only need to do this once. To do it from a
-   terminal instead:
-
-   ```bash
-   xattr -dr com.apple.quarantine /Applications/Termvim.app
-   ```
+3. Open Termvim. It's signed with a Developer ID and notarized by Apple, so it opens
+   like any other app, even the first time and offline.
 
 **Updates:** Termvim checks for a new release at most once a day and shows a dialog
 when one is out. **Download** opens the release page; nothing installs without you. Use

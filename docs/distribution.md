@@ -2,7 +2,7 @@
 
 ## What ships
 
-`Termvim.app` (52 MB universal; the DMG is 20 MB):
+`Termvim.app` (108 MB universal; the DMG is 33 MB):
 
 ```
 Termvim.app/Contents/
@@ -25,7 +25,7 @@ scripts/build.sh --universal     # build/Termvim.app
 scripts/package-dmg.sh           # build/Termvim-<version>.dmg (Applications shortcut, UDZO)
 ```
 
-The version comes from `TERMVIM_VERSION` (default `0.1.1`). `scripts/build.sh` writes it
+The version comes from `TERMVIM_VERSION` (default `0.1.2`). `scripts/build.sh` writes it
 to `CFBundleShortVersionString` and stamps it into `termvimd` (`-X main.version`).
 
 ## Signing and notarization
@@ -45,13 +45,18 @@ distribution:
    ```bash
    xcrun notarytool store-credentials termvim-notary --apple-id you@example.com --team-id TEAMID
    ```
-4. Package, sign, notarize and staple the DMG:
+4. Package and notarize:
    ```bash
    CODESIGN_IDENTITY="Developer ID Application: …" NOTARY_PROFILE=termvim-notary scripts/package-dmg.sh
    ```
+   This notarizes the app and staples its ticket, then builds the DMG from the stapled
+   app, signs, notarizes and staples the DMG. Both carry a ticket, so a copy dragged
+   out of the image opens offline too.
 
-The project has not yet been notarized: no Developer ID was available while it was
-developed.
+Releases from 0.1.2 on are signed with the Developer ID of team `X8GBN9P45D` and
+notarized. Check a build with `spctl -a -vvv build/Termvim.app` and
+`spctl -a -vvv -t install build/Termvim-<version>.dmg`: both should report
+`source=Notarized Developer ID`.
 
 ## Permissions at runtime
 
@@ -67,8 +72,9 @@ process.
 Releases are published on GitHub (`afraprg/termvim`). To publish one:
 
 ```bash
+export CODESIGN_IDENTITY="Developer ID Application: …" NOTARY_PROFILE=termvim-notary
 TERMVIM_VERSION=0.2.0 scripts/build.sh --universal
-scripts/package-dmg.sh                        # build/Termvim-0.2.0.dmg
+scripts/package-dmg.sh                        # build/Termvim-0.2.0.dmg, notarized
 cp build/Termvim-0.2.0.dmg build/Termvim.dmg  # stable name: README links to releases/latest/download/Termvim.dmg
 git tag v0.2.0 && git push origin v0.2.0
 gh release create v0.2.0 build/Termvim.dmg --title "Termvim 0.2.0" --notes-file NOTES.md

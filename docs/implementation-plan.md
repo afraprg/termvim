@@ -92,7 +92,6 @@ in the running app. Each item says which.
   features.
 - **Not end-to-end encrypted.** The tunnel provider terminates TLS. Stated in the UI
   and in `security.md`.
-- **Not notarized.** Signing and notarization are scripted but need a Developer ID.
 - **Intel.** The universal build compiles and links for x86_64 (`lipo` verified) but
   was not run: the development Mac has no Rosetta and no Intel hardware.
 - **Snapshot fidelity.** Scroll margins, character sets, the current SGR pen and the
@@ -130,15 +129,14 @@ in the running app. Each item says which.
 
 1. **Run a real Cloudflare Tunnel once** with your own account; fix what it finds.
    For ngrok, test a network drop and reconnect.
-2. **Developer ID signing and notarization;** publish the DMG.
-3. **XCUITest smoke tests** for tabs, splits, sidebar operations and the pairing
+2. **XCUITest smoke tests** for tabs, splits, sidebar operations and the pairing
    window.
-4. **Async headless emulator:** let the live stream run ahead of the emulator, so
+3. **Async headless emulator:** let the live stream run ahead of the emulator, so
    throughput approaches the raw PTY rate and snapshots wait for the emulator to
    catch up.
-5. **Try the app with VoiceOver users**, and tune spoken output (what to skip, how
+4. **Try the app with VoiceOver users**, and tune spoken output (what to skip, how
    much to read).
-6. **Configurable shortcuts.**
-7. **Optional OSC 52 for the web,** with a confirmation like the desktop's.
-8. **Auto-update** (Sparkle, EdDSA), updating the app and core together.
+5. **Configurable shortcuts.**
+6. **Optional OSC 52 for the web,** with a confirmation like the desktop's.
+7. **Auto-update** (Sparkle, EdDSA), updating the app and core together.
 8. **Optional session persistence** across app restarts (launchd-supervised core).
