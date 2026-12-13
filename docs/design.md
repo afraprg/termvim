@@ -397,7 +397,7 @@ core           Go module: cmd/{termvimd,termvimctl,termvimbench},
                internal/{protocol,ptyproc,vtstate,session,store,auth,server,tunnel,ipcclient}
 docs           design, security, protocol, performance, development, distribution, implementation plan
 scripts        build.sh, dev-app.sh, package-dmg.sh, bench-app.sh, make-icons.sh,
-               render-icon.swift
+               render-icon.swift, dmg-layout.swift
 ```
 
 There are no microservices: one app, one sidecar, one bundled static web build.

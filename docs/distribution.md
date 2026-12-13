@@ -25,6 +25,18 @@ scripts/build.sh --universal     # build/Termvim.app
 scripts/package-dmg.sh           # build/Termvim-<version>.dmg (Applications shortcut, UDZO)
 ```
 
+The DMG opens on an install window: a dark background with an arrow from the app to a
+drop zone around the Applications shortcut, and the line "Drag Termvim to the
+Applications folder". `scripts/dmg-layout.swift` draws the background (1x and 2x in one
+TIFF) and writes the volume's `.DS_Store` itself, so packaging never scripts Finder or
+needs the Automation permission. Finder draws icon labels dark on any picture background,
+so the Applications shortcut is named with a single space (no label) and the art draws
+"Applications" in white under it. With tabs set to "Always" in System Settings and
+another Finder window open, Finder opens the volume as a tab at that window's size, so
+the art is drawn on a larger canvas and a bigger window shows more background rather
+than white. `APP=` and `DMG=` override the input app and
+the output path, for a test build that must not replace a release.
+
 The version comes from `TERMVIM_VERSION` (default `0.1.2`). `scripts/build.sh` writes it
 to `CFBundleShortVersionString` and stamps it into `termvimd` (`-X main.version`).
 
