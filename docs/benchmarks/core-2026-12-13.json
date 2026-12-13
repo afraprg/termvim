@@ -1,0 +1,65 @@
+{
+  "cpus": 10,
+  "date": "2026-12-13T11:58:29Z",
+  "goarch": "arm64",
+  "goos": "darwin",
+  "results": [
+    {
+      "name": "core cold start to ready (median of 7)",
+      "value": 10.104,
+      "unit": "ms",
+      "note": "fresh data dir: creates DB, socket, token"
+    },
+    {
+      "name": "output throughput (256 MiB of text lines)",
+      "value": 38.5123876149741,
+      "unit": "MiB/s",
+      "note": "270853819 bytes in 6.71s, PTY to attached client incl. core emulator, 1 resyncs"
+    },
+    {
+      "name": "keystroke round trip p50",
+      "value": 161.125,
+      "unit": "µs",
+      "note": "input frame → PTY → program echo → output frame, over the local socket (n=500)"
+    },
+    {
+      "name": "keystroke round trip p99",
+      "value": 1031.875,
+      "unit": "µs"
+    },
+    {
+      "name": "attach with full-screen snapshot p50",
+      "value": 831,
+      "unit": "µs",
+      "note": "120x40 screen + 400 lines scrollback, until first frame (n=50)"
+    },
+    {
+      "name": "reattach with resume offset p50",
+      "value": 131.834,
+      "unit": "µs",
+      "note": "nothing missed: attach reply only, no snapshot (n=50)"
+    },
+    {
+      "name": "core idle CPU, 10 attached sessions",
+      "value": 0,
+      "unit": "%",
+      "note": "average over 10 s"
+    },
+    {
+      "name": "core RSS, 10 attached sessions",
+      "value": 73.40625,
+      "unit": "MiB"
+    },
+    {
+      "name": "core idle CPU, 50 attached sessions",
+      "value": 0,
+      "unit": "%",
+      "note": "average over 10 s"
+    },
+    {
+      "name": "core RSS, 50 attached sessions",
+      "value": 132.125,
+      "unit": "MiB"
+    }
+  ]
+}

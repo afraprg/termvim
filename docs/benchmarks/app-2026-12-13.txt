@@ -1,0 +1,13 @@
+Launch to first terminal frame (first run creates the data dir and its database):
+  run 1: 1162 ms
+  run 2: 660 ms
+  run 3: 663 ms
+  run 4: 686 ms
+  run 5: 691 ms
+  median of later runs: 663 ms
+Idle with one terminal open (after 5 s settle, measured over 20 s):
+  app CPU:  0.15 %
+  core CPU: 0.00 %
+  app RSS:  130 MiB
+  core RSS: 21 MiB
+  app memory (footprint): 77 MB

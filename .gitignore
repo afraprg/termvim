@@ -1,0 +1,16 @@
+# Build outputs
+/build/
+apps/macos/.build/
+apps/macos/.swiftpm/
+apps/web/dist/
+apps/web/node_modules/
+apps/web/test-results/
+apps/web/playwright-report/
+
+# Go test binaries
+*.test
+
+# Local data and secrets
+*.env
+.env*
+.DS_Store

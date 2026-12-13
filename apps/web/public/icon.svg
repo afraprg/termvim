@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <!-- One cursor, two screens: a wide pane (the Mac) and a tall pane (the phone) overlap, and the overlap is the cursor. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#262830"/>
+      <stop offset="1" stop-color="#0f1014"/>
+    </linearGradient>
+    <linearGradient id="pane" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity=".2"/>
+      <stop offset="1" stop-color="#fff" stop-opacity=".1"/>
+    </linearGradient>
+    <linearGradient id="cursor" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#a8f5c8"/>
+      <stop offset="1" stop-color="#58d08f"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="79" cy="64" r="46" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#7ee2a8" stop-opacity=".3"/>
+      <stop offset="1" stop-color="#7ee2a8" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="128" height="128" rx="28.5" fill="url(#bg)"/>
+  <rect x="1" y="1" width="126" height="126" rx="27.5" fill="none" stroke="#fff" stroke-opacity=".07" stroke-width="2"/>
+  <circle cx="79" cy="64" r="46" fill="url(#glow)"/>
+  <rect x="17" y="38" width="75" height="52" rx="10" fill="url(#pane)"/>
+  <rect x="66" y="23" width="45" height="82" rx="11" fill="url(#pane)"/>
+  <path d="M35 52l13 12-13 12" fill="none" stroke="#fff" stroke-opacity=".9" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="66" y="38" width="26" height="52" rx="3" fill="url(#cursor)"/>
+</svg>

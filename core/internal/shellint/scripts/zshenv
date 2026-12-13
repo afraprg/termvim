@@ -1,0 +1,15 @@
+# Termvim shell integration loader for zsh (installed by termvimd).
+# Restore the user's ZDOTDIR first, so zsh reads the user's .zprofile, .zshrc
+# and .zlogin from the usual place after this file.
+if [[ -n "${TERMVIM_ORIG_ZDOTDIR+x}" ]]; then
+  ZDOTDIR="$TERMVIM_ORIG_ZDOTDIR"
+  unset TERMVIM_ORIG_ZDOTDIR
+else
+  unset ZDOTDIR
+fi
+if [[ -r "${ZDOTDIR:-$HOME}/.zshenv" ]]; then
+  source "${ZDOTDIR:-$HOME}/.zshenv"
+fi
+if [[ -o interactive && -n "$TERMVIM_SHELL_INTEGRATION_DIR" ]]; then
+  source "$TERMVIM_SHELL_INTEGRATION_DIR/zsh/termvim.zsh"
+fi
