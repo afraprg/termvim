@@ -149,7 +149,23 @@ func (t *Terminal) Compact() {
 }
 
 // Resize changes the emulator size.
-func (t *Terminal) Resize(cols, rows int) { t.emu.Resize(cols, rows) }
+//
+// When the screen loses rows at or above the cursor's, the emulator would cut
+// off the cursor's line (a prompt, or a program's partial output) and clamp
+// the cursor onto the line above. xterm, SwiftTerm and xterm.js scroll the top
+// lines into the scrollback instead, so the cursor keeps its line; every
+// client resyncs from this emulator after a resize, so it must do the same.
+// SU scrolls the lines into the scrollback and leaves the cursor in place;
+// the resize then clamps the cursor to the last row, which holds its line.
+// (The resize resets scroll margins anyway; a program's partial margins on the
+// main screen limit this scroll to them. The alternate screen has no
+// scrollback, and full-screen programs redraw after a resize.)
+func (t *Terminal) Resize(cols, rows int) {
+	if y := t.emu.CursorPosition().Y; rows > 0 && y >= rows && !t.emu.IsAltScreen() {
+		_, _ = t.emu.Write([]byte("\x1b[" + strconv.Itoa(y-rows+1) + "S"))
+	}
+	t.emu.Resize(cols, rows)
+}
 
 // Close stops the reply goroutine.
 func (t *Terminal) Close() { _ = t.emu.Close() }

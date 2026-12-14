@@ -213,3 +213,97 @@ func TestCompactBoundsMemory(t *testing.T) {
 	}
 	runtime.KeepAlive(x)
 }
+
+// screenRows returns the screen's rows as plain text, trailing spaces trimmed.
+func screenRows(t *Terminal) []string {
+	rows := strings.Split(t.PlainText(), "\n")
+	for i, r := range rows {
+		rows[i] = strings.TrimRight(r, " ")
+	}
+	return rows[:t.emu.Height()]
+}
+
+// A shrinking screen keeps the cursor's line, as in xterm and SwiftTerm: the
+// top lines go to the scrollback.
+func TestShrinkKeepsCursorLine(t *testing.T) {
+	tm := New(101, 25, 1000, nil)
+	defer tm.Close()
+	for i := 1; i <= 60; i++ {
+		tm.Write([]byte(fmt.Sprintf("line %d\r\n", i)))
+	}
+	tm.Write([]byte("still running..."))
+	tm.Resize(101, 24)
+	rows := screenRows(tm)
+	if rows[23] != "still running..." || rows[22] != "line 60" || rows[0] != "line 38" {
+		t.Fatalf("after shrinking by one row: first %q, last two %q", rows[0], rows[22:])
+	}
+	if pos := tm.emu.CursorPosition(); pos.Y != 23 || pos.X != 16 {
+		t.Fatalf("cursor at %v, want end of the partial line", pos)
+	}
+	sb := scrollbackText(t, tm)
+	if len(sb) == 0 || sb[len(sb)-1] != "line 37" {
+		t.Fatalf("scrollback should end with the line scrolled off, got %q", sb[max(0, len(sb)-2):])
+	}
+	// Shrinking by several rows at once.
+	tm.Resize(101, 10)
+	rows = screenRows(tm)
+	if rows[9] != "still running..." || rows[0] != "line 52" {
+		t.Fatalf("after shrinking to 10 rows: %q", rows)
+	}
+	if sb := scrollbackText(t, tm); sb[len(sb)-1] != "line 51" {
+		t.Fatalf("scrollback ends with %q, want line 51", sb[len(sb)-1])
+	}
+	// Growing back adds rows below; nothing is lost, and output continues
+	// on the cursor's line.
+	tm.Resize(101, 25)
+	tm.Write([]byte(" done\r\n"))
+	rows = screenRows(tm)
+	if rows[9] != "still running... done" || rows[0] != "line 52" {
+		t.Fatalf("after growing back: %q", rows)
+	}
+}
+
+// Rows below the cursor go first: a screen with room below the cursor keeps
+// its top lines.
+func TestShrinkWithCursorAboveTheCut(t *testing.T) {
+	tm := New(40, 25, 1000, nil)
+	defer tm.Close()
+	for i := 1; i <= 10; i++ {
+		tm.Write([]byte(fmt.Sprintf("line %d\r\n", i)))
+	}
+	tm.Write([]byte("$ "))
+	tm.Resize(40, 15)
+	rows := screenRows(tm)
+	if rows[0] != "line 1" || rows[10] != "$" {
+		t.Fatalf("screen changed: %q", rows)
+	}
+	if pos := tm.emu.CursorPosition(); pos.Y != 10 || pos.X != 2 {
+		t.Fatalf("cursor at %v, want row 10 col 2", pos)
+	}
+	if sb := scrollbackText(t, tm); len(sb) != 0 {
+		t.Fatalf("scrollback grew: %q", sb)
+	}
+	// Cursor on the new last row: still nothing to scroll.
+	tm.Resize(40, 11)
+	if rows := screenRows(tm); rows[0] != "line 1" || rows[10] != "$" {
+		t.Fatalf("screen changed: %q", rows)
+	}
+}
+
+// The alternate screen has no scrollback; full-screen programs redraw after
+// a resize, so it is left to the emulator.
+func TestShrinkOnAltScreen(t *testing.T) {
+	tm := New(40, 10, 1000, nil)
+	defer tm.Close()
+	tm.Write([]byte("shell line\r\n\x1b[?1049h\x1b[H\x1b[2Jtop\x1b[10;1Hbottom"))
+	tm.Resize(40, 8)
+	if !tm.AltScreen() {
+		t.Fatal("left the alternate screen")
+	}
+	if rows := screenRows(tm); rows[0] != "top" {
+		t.Fatalf("alternate screen scrolled: %q", rows)
+	}
+	if sb := scrollbackText(t, tm); len(sb) != 0 {
+		t.Fatalf("alternate screen lines went to the scrollback: %q", sb)
+	}
+}

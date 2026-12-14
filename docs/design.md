@@ -151,6 +151,9 @@ diverge (seen with the shell prompt on a phone resize). Instead, every attachmen
 drops its queue and gets a snapshot at the new size from the core's emulator, built
 lazily when its writer next drains, so a burst of resizes costs one snapshot per
 client. The `RESIZE` frame remains in the protocol for compatibility but is not sent.
+Because every client sees the core's screen, the core's emulator shrinks like xterm and
+SwiftTerm: when rows go at or above the cursor's, the top lines scroll into the
+scrollback and the cursor keeps its line (`vtstate.Terminal.Resize`).
 
 ### 2.6 Size and control policy
 

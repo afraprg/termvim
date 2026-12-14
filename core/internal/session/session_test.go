@@ -458,3 +458,33 @@ func TestClearLeavesFullScreenProgramsAlone(t *testing.T) {
 		t.Fatalf("clear touched a full-screen program: screen %q", c.term.PlainText())
 	}
 }
+
+// A client that makes the terminal shorter must not cost anyone the line the
+// cursor is on (here a program's partial output on the bottom row).
+func TestShrinkKeepsCursorLineForEveryClient(t *testing.T) {
+	f := newFixture(t)
+	script := `i=0; while [ $i -lt 40 ]; do echo "line $i"; i=$((i+1)); done; printf 'still running...'; exec sleep 30`
+	info := f.create(f.profile("/bin/sh", "-c", script), true, 80, 24)
+	desk := f.attach(info.ID, AttachOptions{Interactive: true, Desktop: true, TakeControl: true, Cols: 80, Rows: 24})
+	viewer := f.attach(info.ID, AttachOptions{Interactive: false, Remote: true})
+	desk.waitFor("output", func(screen, _ string) bool { return strings.Contains(screen, "still running...") })
+	if !desk.sub.Resize(80, 20) {
+		t.Fatal("controller resize not applied")
+	}
+	for _, c := range []*client{desk, viewer} {
+		c.waitFor("snapshot at the new size", func(string, string) bool {
+			last := c.frames[len(c.frames)-1]
+			return last.Op == protocol.OpSnapshot && last.Rows == 20
+		})
+		rows := strings.Split(c.term.PlainText(), "\n")
+		if got := strings.TrimRight(rows[19], " "); got != "still running..." {
+			t.Fatalf("bottom row after shrinking is %q, want the partial line; screen %q", got, rows)
+		}
+		if got := strings.TrimRight(rows[18], " "); got != "line 39" {
+			t.Fatalf("row above the cursor is %q, want line 39", got)
+		}
+	}
+	if got, want := desk.term.PlainText(), f.m.Live(info.ID).PlainText(); got != want {
+		t.Fatalf("client and core differ after shrinking\n got %q\nwant %q", got, want)
+	}
+}
