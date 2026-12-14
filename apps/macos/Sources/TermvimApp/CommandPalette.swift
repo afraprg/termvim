@@ -139,6 +139,8 @@ struct CommandPalette: View {
                  symbol: "pin", shortcut: nil) { win.setSidebarPinned(Prefs.sidebarMode != .pinned) },
             Item(id: "a:control", title: "Fit Terminal to This Window", subtitle: "Take control of the terminal size",
                  symbol: "arrow.up.left.and.arrow.down.right", shortcut: "⌥⌘F") { win.focusedController()?.takeControl() },
+            Item(id: "a:clear", title: "Clear", subtitle: "Erase the screen and scrollback",
+                 symbol: "eraser", shortcut: "⌘K") { win.focusedController()?.clearScreen() },
             Item(id: "a:restart", title: "Restart Session", symbol: "arrow.clockwise", shortcut: nil) { win.focusedController()?.restartSession() },
             Item(id: "a:remote", title: "Remote Access…", subtitle: "Remote access: \(remoteSummary(app.remote))",
                  symbol: "antenna.radiowaves.left.and.right", shortcut: "⇧⌘R") { openWindow(id: "remote") },

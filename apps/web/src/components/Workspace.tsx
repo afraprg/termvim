@@ -315,6 +315,22 @@ export function Workspace({ me, onSignedOut }: { me: Me; onSignedOut: () => void
     return () => window.removeEventListener('keydown', h, true);
   }, [aiAvailable, toggleAI]);
 
+  // ⌘K clears the terminal, as in the Mac app. Mac keyboards only: Ctrl+K
+  // elsewhere is the shell's kill-line.
+  useEffect(() => {
+    if (!active || !/Mac|iPhone|iPad/.test(navigator.platform)) return;
+    const h = (e: globalThis.KeyboardEvent) => {
+      if (e.key.toLowerCase() !== 'k' || !e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+      const t = terms.current.get(active);
+      if (!t) return;
+      e.preventDefault();
+      e.stopPropagation();
+      t.clear().catch(() => {});
+    };
+    window.addEventListener('keydown', h, true);
+    return () => window.removeEventListener('keydown', h, true);
+  }, [active]);
+
   useEffect(() => {
     store.set('tv.screenReader', screenReader);
     terms.current.forEach((t) => t.setScreenReader(screenReader));

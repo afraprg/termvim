@@ -600,6 +600,10 @@ func TestReadOnlyAndScopedDevices(t *testing.T) {
 	if _, err := web.call("session.terminate", map[string]any{"id": a.ID}); err == nil {
 		t.Fatal("read-only device terminated a session")
 	}
+	if _, err := web.call("clear", map[string]any{"ch": watt.Ch}); err == nil || err.Code != protocol.CodeForbidden {
+		t.Fatalf("read-only device cleared the screen: %v", err)
+	}
+	d.must("clear", map[string]any{"ch": datt.Ch}, nil)
 }
 
 func TestWebSecurityNegatives(t *testing.T) {

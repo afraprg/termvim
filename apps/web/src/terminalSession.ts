@@ -276,6 +276,12 @@ export class TerminalSession {
     return this.wantAttached;
   }
 
+  /** ⌘K: the core erases the scrollback and screen for every client. */
+  async clear() {
+    if (this.ch == null || !this.state.interactive) return;
+    await this.client.request('clear', { ch: this.ch });
+  }
+
   async takeControl() {
     if (this.ch == null) return;
     this.term.options.fontSize = this.fontSize;

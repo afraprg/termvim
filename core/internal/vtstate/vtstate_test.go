@@ -157,10 +157,14 @@ func TestCompactKeepsScrollbackAndFreesCells(t *testing.T) {
 	if i := bytes.Index(snap, []byte("row 003")); i < 0 || !bytes.Contains(snap[max(0, i-12):i], []byte("33m")) {
 		t.Fatalf("colour of row 003 lost in history: %q", snap[max(0, i-12):max(0, i)])
 	}
-	// ED 3 clears history too.
+	// ED 3 clears history too, and leaves the screen alone, as in xterm.
+	screen := src.PlainText()
 	src.Write([]byte("\x1b[3J"))
 	if got := scrollbackText(t, src); len(got) != 0 {
 		t.Fatalf("history survived ED 3: %d lines", len(got))
+	}
+	if got := src.PlainText(); got != screen || strings.TrimSpace(got) == "" {
+		t.Fatalf("ED 3 changed the screen: %q, was %q", got, screen)
 	}
 }
 

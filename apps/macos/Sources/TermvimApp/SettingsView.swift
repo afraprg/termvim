@@ -363,7 +363,7 @@ private struct ShortcutsSettings: View {
     private let rows: [(String, String)] = [
         ("New Tab", "⌘T"), ("New Window", "⌘N"), ("Close Tab", "⌘W"), ("Close Window", "⇧⌘W"),
         ("Next Tab", "⇧⌘]"), ("Previous Tab", "⇧⌘["), ("Select Tab 1–9", "⌘1 … ⌘9"),
-        ("Split Right", "⌘D"), ("Split Down", "⇧⌘D"), ("Find", "⌘F"),
+        ("Split Right", "⌘D"), ("Split Down", "⇧⌘D"), ("Find", "⌘F"), ("Clear", "⌘K"),
         ("Bigger / Smaller / Reset Font", "⌘+ / ⌘− / ⌘0"), ("Take Control of Size", "⌥⌘F"),
         ("Remote Access", "⇧⌘R"), ("Show or Collapse Sidebar", "⌃⌘S"), ("Command Palette", "⇧⌘P"),
         ("Settings", "⌘,"), ("Show or Hide Assistant", "Set in Settings ▸ AI (⌘I)"),

@@ -165,6 +165,9 @@ struct TermvimCommands: Commands {
             Button("Find Previous") { sendFind(.previous) }.keyboardShortcut("g", modifiers: [.command, .shift])
         }
         CommandMenu("Terminal") {
+            Button("Clear") { target?.focusedController()?.clearScreen() }
+                .keyboardShortcut("k")
+            Divider()
             Button("Bigger") { bumpFont(1) }.keyboardShortcut("+")
             Button("Smaller") { bumpFont(-1) }.keyboardShortcut("-")
             Button("Actual Size") { Prefs.fontSize = 13; NotificationCenter.default.post(name: .termvimAppearanceChanged, object: nil) }

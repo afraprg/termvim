@@ -359,6 +359,14 @@ final class TerminalController: NSObject, ObservableObject, TerminalViewDelegate
         }
     }
 
+    /// ⌘K, as in iTerm and Ghostty: the core erases the scrollback and the
+    /// screen for every client and has the shell redraw its prompt (`clear`
+    /// in docs/protocol.md).
+    func clearScreen() {
+        guard let ch else { return }
+        app.perform("Clear") { try await self.app.call("clear", ["ch": ch]) }
+    }
+
     func controlChanged(_ controller: Bool) {
         term.answersQueries = controller
         state.controller = controller

@@ -101,6 +101,7 @@ Termvim works like the terminal you know. These shortcuts get you most of the wa
 | Show the sessions sidebar | ⌃⌘S (**View ▸ Keep Sidebar Open** keeps it there) |
 | Find any action or session | ⇧⌘P (command palette) |
 | Find text | ⌘F, then ⌘G / ⇧⌘G |
+| Clear the screen and scrollback | ⌘K |
 | Text size | ⌘+, ⌘-, ⌘0 |
 | Full screen | ⌘Return |
 | Ask the assistant | ⌘I, or ✦ in the title bar |

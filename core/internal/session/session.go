@@ -1,6 +1,8 @@
 package session
 
 import (
+	"fmt"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -509,6 +511,69 @@ func (s *Session) input(sub *Subscriber, data []byte) error {
 	s.mu.Unlock()
 	_, err := p.Write(data)
 	return err
+}
+
+// clear empties the scrollback and the screen, as ⌘K does in iTerm and
+// Ghostty. The erase goes into the output stream, so the core's emulator,
+// every client and later resumes agree. At a shell prompt the whole screen
+// is erased and the shell gets a form feed (Ctrl-L) to redraw its prompt and
+// the line being edited. While a program runs, only the rows above the
+// cursor go, so its output continues where it was. Full-screen programs (the
+// alternate screen) are left alone, as in Ghostty.
+func (s *Session) clear(sub *Subscriber) error {
+	s.mu.Lock()
+	if _, ok := s.subs[sub]; !ok {
+		s.mu.Unlock()
+		return protocol.Errf(protocol.CodeNotFound, "not attached")
+	}
+	if s.status != protocol.StatusRunning || s.proc == nil || s.term == nil || s.term.AltScreen() {
+		s.mu.Unlock()
+		return nil
+	}
+	atPrompt := s.atPromptLocked()
+	var seq []byte
+	switch y := s.term.CursorRow(); {
+	case atPrompt:
+		seq = []byte("\x1b[H\x1b[2J\x1b[3J")
+	case y > 0:
+		// Scroll the cursor row to the top, then drop the scrollback.
+		seq = fmt.Appendf(nil, "\x1b[%dS\x1b[%dA\x1b[3J", y, y)
+	default:
+		seq = []byte("\x1b[3J")
+	}
+	// Output is published on sequence boundaries (see ingest), so this
+	// never lands inside the program's own escape sequence.
+	s.publishLocked(seq)
+	p := s.proc
+	s.mu.Unlock()
+	if !atPrompt {
+		return nil
+	}
+	_, err := p.Write([]byte{0x0c})
+	return err
+}
+
+// atPromptLocked reports whether the shell is reading a command line. Shell
+// integration says so directly; without it, the shell is at its prompt when
+// it owns the terminal. A session that runs another program directly (a
+// profile running cat or ssh) is never at a prompt.
+func (s *Session) atPromptLocked() bool {
+	if s.track.hold {
+		return false // the assistant is writing a command line
+	}
+	if s.track.seen {
+		return s.track.ready
+	}
+	pgid, name, ok := s.proc.ForegroundProcess()
+	return ok && pgid == s.proc.Pid() && isShellName(name)
+}
+
+func isShellName(name string) bool {
+	switch strings.TrimPrefix(name, "-") { // "-zsh" for a login shell
+	case "zsh", "bash", "sh", "fish", "dash", "ksh", "mksh", "tcsh", "csh", "nu", "elvish", "xonsh", "pwsh":
+		return true
+	}
+	return false
 }
 
 // snapshotFor builds a SNAPSHOT frame for sub and clears its queue

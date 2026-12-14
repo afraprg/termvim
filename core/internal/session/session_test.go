@@ -405,3 +405,56 @@ func TestConcurrentClients(t *testing.T) {
 		}
 	}
 }
+
+func TestClearWhileProgramRuns(t *testing.T) {
+	f := newFixture(t)
+	script := `i=0; while [ $i -lt 60 ]; do echo "scroll $i"; i=$((i+1)); done; printf 'partial'; exec sleep 30`
+	info := f.create(f.profile("/bin/sh", "-c", script), true, 80, 24)
+	c := f.attach(info.ID, AttachOptions{Interactive: true, TakeControl: true})
+	c.waitFor("output", func(screen, _ string) bool { return strings.Contains(screen, "partial") })
+	// The foreground program is sleep, not a shell: only the rows above the
+	// cursor and the scrollback go, and the cursor line stays.
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		if _, name := f.m.Foreground(info.ID); name == "sleep" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("sleep never took the terminal")
+		}
+	}
+	if err := c.sub.Clear(); err != nil {
+		t.Fatal(err)
+	}
+	c.waitFor("cleared", func(screen, _ string) bool { return !strings.Contains(screen, "scroll") })
+	if got := strings.TrimRight(c.term.PlainText(), " \n"); got != "partial" {
+		t.Fatalf("client screen %q, want only the cursor line", got)
+	}
+	if got, err := f.m.RecentText(info.ID, 0); err != nil || got != "partial" {
+		t.Fatalf("core scrollback and screen %q (%v), want only the cursor line", got, err)
+	}
+	late := f.attach(info.ID, AttachOptions{Interactive: false})
+	late.waitFor("late snapshot", func(screen, _ string) bool { return strings.Contains(screen, "partial") })
+	if strings.Contains(string(late.frames[0].Data), "scroll") {
+		t.Fatal("snapshot after clear still has the old output")
+	}
+	if err := late.sub.Clear(); err == nil {
+		t.Fatal("read-only attachment cleared the screen")
+	}
+}
+
+func TestClearLeavesFullScreenProgramsAlone(t *testing.T) {
+	f := newFixture(t)
+	script := `printf '\033[?1049h\033[2J\033[Hfull screen app'; sleep 30`
+	info := f.create(f.profile("/bin/sh", "-c", script), true, 80, 24)
+	c := f.attach(info.ID, AttachOptions{Interactive: true, TakeControl: true})
+	c.waitFor("app drawn", func(screen, _ string) bool { return strings.Contains(screen, "full screen app") })
+	before := c.raw.Len()
+	if err := c.sub.Clear(); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(100 * time.Millisecond)
+	c.pump()
+	if c.raw.Len() != before || !strings.Contains(c.term.PlainText(), "full screen app") {
+		t.Fatalf("clear touched a full-screen program: screen %q", c.term.PlainText())
+	}
+}

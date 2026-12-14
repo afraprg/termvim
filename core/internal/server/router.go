@@ -91,6 +91,7 @@ func init() {
 		"detach":             (*Conn).hDetach,
 		"resize":             (*Conn).hResize,
 		"control.take":       (*Conn).hTakeControl,
+		"clear":              (*Conn).hClear,
 		"ping":               func(*Conn, json.RawMessage) (any, error) { return map[string]int64{"ts": time.Now().UnixMilli()}, nil },
 	}
 	desktopRoutes = map[string]handler{
@@ -425,6 +426,21 @@ func (c *Conn) hTakeControl(raw json.RawMessage) (any, error) {
 		return nil, errForbidden
 	}
 	return nil, s.TakeControl(r.Cols, r.Rows)
+}
+
+func (c *Conn) hClear(raw json.RawMessage) (any, error) {
+	var r chReq
+	if err := decode(raw, &r); err != nil {
+		return nil, err
+	}
+	s := c.sub(r.Ch)
+	if s == nil {
+		return nil, protocol.Errf(protocol.CodeNotFound, "unknown channel")
+	}
+	if c.principal != nil && !c.principal.CanInteract(s.Session().ID()) {
+		return nil, errForbidden
+	}
+	return nil, s.Clear()
 }
 
 // ---- groups / profiles / settings (desktop) ----

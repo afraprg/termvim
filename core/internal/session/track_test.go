@@ -408,3 +408,36 @@ func TestActivityNoIntegration(t *testing.T) {
 		return i.Activity == protocol.ActivityIdle && i.Program == "" && i.LastExit == nil
 	})
 }
+
+// At a prompt, clear erases everything and the shell redraws its prompt.
+func TestClearAtPromptZsh(t *testing.T) {
+	f, _ := integratedFixture(t)
+	info := f.create(f.profile("/bin/zsh", "-i"), true, 80, 24)
+	c := f.attach(info.ID, AttachOptions{Interactive: true, TakeControl: true})
+	waitPromptShowing(t, f.m, c, info.ID, PromptReady)
+	if err := c.sub.Input([]byte("seq 1 60\r")); err != nil {
+		t.Fatal(err)
+	}
+	c.waitFor("seq output", func(screen, _ string) bool { return strings.Contains(screen, "\n60\n") })
+	waitPromptShowing(t, f.m, c, info.ID, PromptReady)
+	prompt, err := f.m.RecentText(info.ID, 1)
+	if err != nil || strings.TrimSpace(prompt) == "" {
+		t.Fatalf("no prompt line: %q (%v)", prompt, err)
+	}
+	if err := c.sub.Clear(); err != nil {
+		t.Fatal(err)
+	}
+	c.waitFor("prompt redrawn on a cleared screen", func(screen, _ string) bool {
+		return !strings.Contains(screen, "60") && strings.TrimSpace(screen) != ""
+	})
+	got, _ := f.m.RecentText(info.ID, 0)
+	if got != prompt {
+		t.Fatalf("after clear the core has %q, want only the prompt %q", got, prompt)
+	}
+	if got := strings.TrimRight(c.term.PlainText(), " \n"); got != prompt {
+		t.Fatalf("after clear the client shows %q, want only the prompt %q", got, prompt)
+	}
+	if st, _ := f.m.Status(info.ID); st.Prompt != PromptReady {
+		t.Fatalf("clear marked the prompt %q", st.Prompt)
+	}
+}

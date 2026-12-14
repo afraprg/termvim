@@ -58,7 +58,21 @@ remote clients create only ephemeral sessions.
 | `detach` | `{ch}` | – |
 | `resize` | `{ch, cols, rows}` | `{applied}`: applied only for the controller |
 | `control.take` | `{ch, cols, rows}` | – |
+| `clear` | `{ch}` | – (⌘K; interactive attachments only, see below) |
 | `ping` | – | `{ts}` |
+
+**`clear`** erases the scrollback and the screen for every client, as ⌘K does in
+iTerm and Ghostty. The core writes the erase into the session's output stream, so its
+own emulator, every attached client and later resumes agree:
+
+- at a shell prompt (shell integration says so, or without it the shell owns the
+  terminal), `ESC[H ESC[2J ESC[3J`, then a form feed (Ctrl-L) to the shell so it
+  redraws the prompt and the line being edited;
+- while another program runs, the rows above the cursor and the scrollback
+  (`ESC[nS ESC[nA ESC[3J`), so the output continues on the cursor line;
+- nothing on the alternate screen (full-screen programs).
+
+`ESC[3J` (ED 3) erases only the scrollback, as in xterm.
 
 ### 2.2 Desktop-only requests (refused for browsers)
 

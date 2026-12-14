@@ -131,6 +131,14 @@ func (sub *Subscriber) Input(data []byte) error {
 	return sub.s.input(sub, data)
 }
 
+// Clear empties the screen and the scrollback for every client (⌘K).
+func (sub *Subscriber) Clear() error {
+	if !sub.Interactive {
+		return protocol.Errf(protocol.CodeForbidden, "read-only attachment")
+	}
+	return sub.s.clear(sub)
+}
+
 // Resize requests a PTY size; applied only for the controller (or claims
 // control when there is none).
 func (sub *Subscriber) Resize(cols, rows int) (applied bool) {

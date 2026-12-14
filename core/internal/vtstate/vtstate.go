@@ -100,12 +100,28 @@ func New(cols, rows, scrollback int, reply func([]byte)) *Terminal {
 var clearScrollback = []byte("\x1b[3J")
 
 // Write feeds program output into the emulator.
+//
+// ED 3 is handled here: the emulator erases the screen as well as the
+// scrollback, but xterm, SwiftTerm and xterm.js erase only the scrollback,
+// and the core must agree with its clients. (The session splits writes on
+// sequence boundaries, so the sequence arrives whole.)
 func (t *Terminal) Write(p []byte) {
-	_, _ = t.emu.Write(p)
-	if bytes.Contains(p, clearScrollback) {
-		// ED 3 erased the emulator's scrollback; history goes with it.
-		// (The session splits writes on sequence boundaries.)
+	for {
+		i := bytes.Index(p, clearScrollback)
+		if i < 0 {
+			break
+		}
+		if i > 0 {
+			_, _ = t.emu.Write(p[:i])
+		}
+		if sb := t.emu.Scrollback(); sb != nil {
+			sb.Clear()
+		}
 		t.hist.reset()
+		p = p[i+len(clearScrollback):]
+	}
+	if len(p) > 0 {
+		_, _ = t.emu.Write(p)
 	}
 }
 
@@ -150,6 +166,9 @@ func (t *Terminal) TakeBell() bool {
 	t.bell = false
 	return b
 }
+
+// CursorRow returns the cursor's row on the screen, counted from 0.
+func (t *Terminal) CursorRow() int { return t.emu.CursorPosition().Y }
 
 // AltScreen reports whether the alternate screen is active.
 func (t *Terminal) AltScreen() bool { return t.emu.IsAltScreen() }
