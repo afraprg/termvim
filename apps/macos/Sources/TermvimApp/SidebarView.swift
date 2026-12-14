@@ -2,8 +2,10 @@ import SwiftUI
 import TermvimKit
 import UniformTypeIdentifiers
 
-/// Workspaces, groups and sessions. Docked beside the terminal ("Keep
-/// open"), or sliding over it from the rail ("Show when needed").
+/// Workspaces, with the current one's groups and sessions under it. Docked
+/// beside the terminal ("Keep open"), or sliding over it from the rail
+/// ("Show when needed"). Each workspace row says what its sessions are doing
+/// and how many finished while you were away.
 struct SidebarPanel: View {
     enum Style { case docked, overlay }
 
@@ -19,7 +21,8 @@ struct SidebarPanel: View {
     @State private var newGroupParent: String??
     @State private var newGroupName = ""
     @State private var confirmDelete: DeleteTarget?
-    @FocusState private var filterFocused: Bool
+    /// Over the terminal, the panel takes keyboard focus so Esc closes it.
+    @FocusState private var panelFocused: Bool
 
     enum RenameTarget: Identifiable {
         case session(String), group(String)
@@ -41,7 +44,8 @@ struct SidebarPanel: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            filterField.padding(.horizontal, 10).padding(.bottom, 6)
+            if style == .docked { goTo.padding(.horizontal, 16).padding(.bottom, 10) }
+            sectionHeader.padding(.leading, 24).padding(.trailing, 18).padding(.bottom, 2)
             list
             // Over the terminal, the rail beside it already has these.
             SidebarFooter(showStatus: style == .docked)
@@ -49,8 +53,11 @@ struct SidebarPanel: View {
         .background(chrome.sidebar, ignoresSafeAreaEdges: []) // not over the tabs above the sliding panel
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Sessions sidebar")
+        .focusable(style == .overlay)
+        .focusEffectDisabled()
+        .focused($panelFocused)
+        .onAppear { if style == .overlay { panelFocused = true } }
         .onExitCommand { if style == .overlay { win.hideSidebarPeek() } }
-        .onAppear { if style == .overlay { filterFocused = true } }
         .alert("Rename", isPresented: Binding(get: { rename != nil }, set: { if !$0 { rename = nil } })) {
             TextField("Name", text: $renameText)
             Button("Rename") {
@@ -103,15 +110,11 @@ struct SidebarPanel: View {
         HStack(spacing: 2) {
             if style == .docked {
                 Color.clear.frame(width: lightsWidth)
+                Spacer(minLength: 0)
             } else {
-                Text("Sessions")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(chrome.foreground)
-                    .accessibilityAddTraits(.isHeader)
-                    .padding(.leading, 12)
+                // Over the terminal: Go to… heads the panel, beside its buttons.
+                goTo.padding(.leading, 16).padding(.trailing, 4)
             }
-            Spacer(minLength: 0)
-            newMenu
             if style == .docked {
                 IconButton(symbol: "sidebar.left", label: "Collapse Sidebar",
                            help: "Collapse to the rail; show the sidebar only when needed (⌃⌘S)") {
@@ -128,7 +131,7 @@ struct SidebarPanel: View {
             }
         }
         .padding(.trailing, 6)
-        .frame(height: style == .docked ? headerHeight : 40)
+        .frame(height: style == .docked ? headerHeight : 46)
         .background(style == .docked ? AnyView(WindowDragArea()) : AnyView(Color.clear))
     }
 
@@ -150,28 +153,44 @@ struct SidebarPanel: View {
         .accessibilityLabel("New")
     }
 
-    private var filterField: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "magnifyingglass").font(.system(size: 11)).foregroundStyle(chrome.secondary)
-                .accessibilityHidden(true)
-            TextField("Filter sessions", text: $win.sidebarFilter)
-                .textFieldStyle(.plain)
-                .font(.system(size: 12))
-                .focused($filterFocused)
-                .onSubmit(openFirstMatch)
-                .accessibilityLabel("Filter sessions")
-                .accessibilityHint("Type to filter; press Return to open the first match")
-            if !win.sidebarFilter.isEmpty {
-                Button { win.sidebarFilter = "" } label: {
-                    Image(systemName: "xmark.circle.fill").font(.system(size: 11)).foregroundStyle(chrome.secondary)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Clear filter")
+    /// Finds any session or action: the command palette, one click away.
+    private var goTo: some View {
+        Button { win.togglePalette() } label: {
+            HStack(spacing: 7) {
+                Image(systemName: "magnifyingglass").font(.system(size: 11.5, weight: .medium))
+                Text("Go to…").font(.system(size: 12.5))
+                Spacer(minLength: 4)
+                Text("⇧⌘P").font(.system(size: 11).monospacedDigit()).foregroundStyle(chrome.tertiary)
             }
+            .foregroundStyle(chrome.secondary)
+            .padding(.horizontal, 10)
+            .frame(height: 30)
+            .background(chrome.hover, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .contentShape(Rectangle())
         }
-        .padding(.horizontal, 8)
+        .buttonStyle(.plain)
+        .help("Go to a session, workspace or action (⇧⌘P)")
+        .accessibilityLabel("Go to")
+        .accessibilityHint("Opens the command palette to find a session, workspace or action")
+    }
+
+    private var sectionHeader: some View {
+        HStack(spacing: 6) {
+            Text("Workspaces")
+                .font(.system(size: 10.5, weight: .semibold))
+                .kerning(0.6)
+                .textCase(.uppercase)
+                .foregroundStyle(chrome.secondary)
+            Text("\(app.workspaces.count)")
+                .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                .foregroundStyle(chrome.tertiary)
+            Spacer(minLength: 0)
+            newMenu
+        }
         .frame(height: 26)
-        .background(chrome.hover, in: RoundedRectangle(cornerRadius: 6))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Workspaces, \(app.workspaces.count)")
+        .accessibilityAddTraits(.isHeader)
     }
 
     // MARK: - list
@@ -179,19 +198,25 @@ struct SidebarPanel: View {
     private var list: some View {
         ScrollViewReader { proxy in
             List {
-                ForEach(app.workspaces) { ws in
-                    Section {
-                        GroupContents(group: ws, depth: 0, actions: actions, currentSession: currentSession)
-                        if app.sessions(in: ws.id).isEmpty && app.children(of: ws.id).isEmpty && win.sidebarFilter.isEmpty {
+                let all = app.workspaces
+                ForEach(Array(all.enumerated()), id: \.element.id) { i, ws in
+                    let current = ws.id == win.currentWorkspaceID
+                    WorkspaceRow(group: ws, summary: app.summary(ofWorkspace: ws.id), current: current,
+                                 digit: SidebarRail.shortcutDigit(i, of: all.count),
+                                 action: { win.switchWorkspace(ws.id, closeSidebar: false) },
+                                 menu: { AnyView(groupMenu(ws)) })
+                        .onDrop(of: [.plainText], isTargeted: nil) { handleDrop($0, into: ws.id) }
+                        .listRowInsets(EdgeInsets(top: 1, leading: 0, bottom: 1, trailing: 0))
+                        .id(ws.id)
+                    if current {
+                        GroupContents(group: ws, depth: 0, inset: 14, actions: actions, currentSession: currentSession)
+                        if app.sessions(in: ws.id).isEmpty && app.children(of: ws.id).isEmpty {
                             Button("New Session") { win.newSavedSession(in: ws.id) }
                                 .buttonStyle(.link)
                                 .font(.system(size: 12))
+                                .padding(.leading, 30)
                         }
-                    } header: {
-                        WorkspaceHeader(group: ws, menu: { AnyView(groupMenu(ws)) })
-                            .onDrop(of: [.plainText], isTargeted: nil) { handleDrop($0, into: ws.id) }
                     }
-                    .id(ws.id)
                 }
             }
             .listStyle(.sidebar)
@@ -207,16 +232,6 @@ struct SidebarPanel: View {
     private func scrollToFocus(_ proxy: ScrollViewProxy) {
         guard let id = win.focusWorkspace else { return }
         proxy.scrollTo(id, anchor: .top)
-    }
-
-    private func openFirstMatch() {
-        let f = win.sidebarFilter.trimmingCharacters(in: .whitespaces).lowercased()
-        guard !f.isEmpty else { return }
-        let match = app.sessions.values
-            .filter { sessionMatches($0, f) }
-            .sorted { ($0.sortOrder, $0.createdAt) < ($1.sortOrder, $1.createdAt) }
-            .first
-        if let m = match { actions.open(m.id) }
     }
 
     private var deleteTitle: String {
@@ -247,13 +262,16 @@ struct SidebarPanel: View {
                 }
             },
             drop: handleDrop,
-            groupMenu: { AnyView(groupMenu($0)) },
-            filter: win.sidebarFilter
+            groupMenu: { AnyView(groupMenu($0)) }
         )
     }
 
     @ViewBuilder
     private func groupMenu(_ g: GroupInfo) -> some View {
+        if g.isWorkspace && g.id != win.currentWorkspaceID {
+            Button("Switch to “\(g.name)”") { win.switchWorkspace(g.id) }
+            Divider()
+        }
         Button("New Session") { win.newSavedSession(in: g.id) }
         Button("New Group…") { newGroupParent = .some(g.id); newGroupName = "" }
         Divider()
@@ -278,34 +296,121 @@ struct SidebarPanel: View {
     }
 }
 
-struct WorkspaceHeader: View {
+/// A workspace: a mark for the state that matters most, its name, what its
+/// sessions are doing in words, and either how many wait for you or its
+/// shortcut. The words carry everything; colour and the badge repeat it.
+struct WorkspaceRow: View {
     let group: GroupInfo
+    let summary: WorkspaceSummary
+    let current: Bool
+    /// The digit of its ⌃⌘ shortcut, if it has one.
+    let digit: Int?
+    let action: () -> Void
     let menu: () -> AnyView
     @Environment(\.chrome) private var chrome
     @State private var hover = false
 
     var body: some View {
-        HStack(spacing: 6) {
-            Text(group.name)
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(chrome.secondary)
-                .textCase(.uppercase)
-            Spacer()
-            Menu { menu() } label: {
-                Image(systemName: "ellipsis").font(.system(size: 11)).foregroundStyle(chrome.secondary)
+        Button(action: action) {
+            HStack(spacing: 9) {
+                WorkspaceStateMark(state: summary.state, custom: group.color)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(group.name)
+                        .font(.system(size: 13, weight: current ? .semibold : .medium))
+                        .foregroundStyle(chrome.foreground)
+                        .lineLimit(1)
+                    Text(summary.detail)
+                        .font(.system(size: 11))
+                        .foregroundStyle(detailColor)
+                        .lineLimit(1).truncationMode(.tail)
+                }
+                Spacer(minLength: 4)
+                if summary.attention > 0 {
+                    AttentionBadge(count: summary.attention, failed: summary.failed > 0)
+                } else if let digit {
+                    Text("⌃⌘\(digit)")
+                        .font(.system(size: 10.5, weight: .medium).monospacedDigit())
+                        .foregroundStyle(hover || current ? chrome.secondary : chrome.tertiary)
+                        .accessibilityHidden(true)
+                }
             }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .opacity(hover ? 1 : 0.0001) // stays reachable by keyboard and VoiceOver
-            .accessibilityLabel("\(group.name) actions")
+            .padding(.leading, 7).padding(.trailing, 8).padding(.vertical, 7)
+            .background(current ? chrome.selection : hover ? chrome.hover : .clear,
+                        in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+            .contentShape(Rectangle())
         }
-        .contentShape(Rectangle())
+        .buttonStyle(.plain)
         .onHover { hover = $0 }
         .contextMenu { menu() }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Workspace \(group.name)")
-        .accessibilityAddTraits(.isHeader)
+        .help("\(group.name): \(summary.spoken)\(digit.map { " (⌃⌘\($0))" } ?? "")")
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Workspace \(group.name), \(summary.spoken)")
+        .accessibilityAddTraits(current ? [.isButton, .isSelected] : .isButton)
+        .accessibilityHint(current ? "Current workspace; its sessions follow" : "Shows this workspace\(digit.map { ". Shortcut: Control-Command-\($0)" } ?? "")")
+    }
+
+    /// The line takes the state's colour only when it asks for something.
+    private var detailColor: Color {
+        switch summary.state {
+        case .failed, .done, .running: return WorkspaceStateMark.color(summary.state).opacity(0.95)
+        case .idle, .quiet: return chrome.secondary
+        }
+    }
+}
+
+/// A workspace's state as a dot in a soft halo: filled when something is
+/// running or waiting, a ring when shells sit at their prompts, dashed when
+/// nothing runs. A workspace colour, if set, rings the quiet states.
+struct WorkspaceStateMark: View {
+    let state: WorkspaceSummary.State
+    var custom: String?
+    @Environment(\.chrome) private var chrome
+
+    static func color(_ state: WorkspaceSummary.State) -> Color {
+        switch state {
+        case .failed: return .red
+        case .done: return .orange
+        case .running: return .blue
+        case .idle: return .green
+        case .quiet: return .secondary
+        }
+    }
+
+    var body: some View {
+        let c = Self.color(state)
+        ZStack {
+            Circle().fill(state == .quiet ? chrome.hover : c.opacity(0.22))
+            switch state {
+            case .failed, .done, .running:
+                Circle().fill(c).frame(width: 8, height: 8)
+            case .idle:
+                Circle().stroke(c, lineWidth: 1.6).frame(width: 7.5, height: 7.5)
+            case .quiet:
+                Circle().stroke(customColor ?? chrome.tertiary, style: StrokeStyle(lineWidth: 1.4, dash: [2, 1.6]))
+                    .frame(width: 8, height: 8)
+            }
+        }
+        .frame(width: 17, height: 17)
+        .accessibilityHidden(true)
+    }
+
+    private var customColor: Color? { custom.flatMap { NSColor(hex: $0) }.map { Color(nsColor: $0) } }
+}
+
+/// How many sessions wait for you: amber, or red when one failed.
+struct AttentionBadge: View {
+    let count: Int
+    var failed = false
+    var size: CGFloat = 19
+
+    var body: some View {
+        Text("\(count)")
+            .font(.system(size: size * 0.55, weight: .bold, design: .rounded).monospacedDigit())
+            .foregroundStyle(failed ? Color.white : Color.black.opacity(0.85))
+            .padding(.horizontal, count > 9 ? 5 : 0)
+            .frame(minWidth: size, minHeight: size)
+            .background(failed ? Color.red : Color.orange, in: Capsule())
+            .accessibilityHidden(true) // the row says it in words
     }
 }
 
@@ -319,19 +424,20 @@ struct SidebarActions {
     var deleteGroup: (String) -> Void
     var drop: ([NSItemProvider], String) -> Bool
     var groupMenu: (GroupInfo) -> AnyView
-    var filter: String
 }
 
 struct GroupContents: View {
     @EnvironmentObject var app: AppModel
     let group: GroupInfo
     let depth: Int
+    /// Space before the rows, so they read as inside the workspace above.
+    var inset: CGFloat = 0
     let actions: SidebarActions
     let currentSession: String?
 
     var body: some View {
         ForEach(app.children(of: group.id)) { child in
-            DisclosureGroup(isExpanded: Binding(get: { !child.collapsed || !actions.filter.isEmpty },
+            DisclosureGroup(isExpanded: Binding(get: { !child.collapsed },
                                                 set: { app.setGroupCollapsed(child.id, !$0) })) {
                 GroupContents(group: child, depth: depth + 1, actions: actions, currentSession: currentSession)
             } label: {
@@ -344,9 +450,12 @@ struct GroupContents: View {
                     .accessibilityAction(named: "Rename") { actions.renameGroup(child.id) }
                     .accessibilityAction(named: "New Session") { actions.newSession(child.id) }
             }
+            .padding(.leading, inset)
         }
-        ForEach(filtered) { s in
-            SessionRow(session: s, current: s.id == currentSession, keep: s.ephemeral ? { app.saveSession(s.id) } : nil)
+        ForEach(app.sessions(in: group.id)) { s in
+            SessionRow(session: s, current: s.id == currentSession, unseenExit: app.unseenFinished[s.id],
+                       keep: s.ephemeral ? { app.saveSession(s.id) } : nil)
+                .padding(.leading, inset)
                 .contentShape(Rectangle())
                 .onTapGesture { actions.open(s.id) }
                 .onDrag { NSItemProvider(object: "session:\(s.id)" as NSString) }
@@ -371,13 +480,6 @@ struct GroupContents: View {
                 }
         }
     }
-
-    private var filtered: [SessionInfo] {
-        let all = app.sessions(in: group.id)
-        let f = actions.filter.trimmingCharacters(in: .whitespaces).lowercased()
-        guard !f.isEmpty else { return all }
-        return all.filter { sessionMatches($0, f) }
-    }
 }
 
 /// A session: what it is (its name, or the folder it is in) and what it is
@@ -386,6 +488,8 @@ struct GroupContents: View {
 struct SessionRow: View {
     let session: SessionInfo
     var current = false
+    /// Its last command finished while out of sight, with this exit code.
+    var unseenExit: Int?
     var keep: (() -> Void)?
     @Environment(\.chrome) private var chrome
     @State private var hover = false
@@ -412,6 +516,15 @@ struct SessionRow: View {
                     .lineLimit(1).truncationMode(.tail)
             }
             Spacer(minLength: 4)
+            if let code = unseenExit {
+                Text(code == 0 ? "done" : "failed")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(code == 0 ? Color.orange : Color.red)
+                    .padding(.horizontal, 6).padding(.vertical, 1.5)
+                    .background((code == 0 ? Color.orange : Color.red).opacity(0.16), in: Capsule())
+                    .help(code == 0 ? "Finished while you were away" : "Failed while you were away (exit code \(code))")
+                    .accessibilityHidden(true) // said in the row's label
+            }
             if session.remoteClients > 0 {
                 Label("\(session.remoteClients)", systemImage: "antenna.radiowaves.left.and.right")
                     .font(.system(size: 10, weight: .semibold))
@@ -440,7 +553,9 @@ struct SessionRow: View {
         }
         .padding(.vertical, 4)
         .padding(.horizontal, 5)
-        .background(current ? chrome.selection : hover ? chrome.hover : .clear, in: RoundedRectangle(cornerRadius: 6))
+        // The workspace above carries the strong highlight; the session in the
+        // current tab gets the softer one.
+        .background(current ? chrome.hover : hover ? chrome.hover.opacity(0.6) : .clear, in: RoundedRectangle(cornerRadius: 6))
         .onHover { hover = $0 }
         .help(tooltip(sum))
         .accessibilityElement(children: .ignore)
@@ -461,6 +576,9 @@ struct SessionRow: View {
 
     private func accessibilityText(_ sum: SessionSummary) -> String {
         var parts = [sum.title, sum.spoken]
+        if let code = unseenExit {
+            parts.append(code == 0 ? "finished while you were away" : "failed while you were away")
+        }
         if session.remoteClients > 0 {
             parts.append("\(session.remoteClients) remote device\(session.remoteClients == 1 ? "" : "s") connected")
         }
@@ -508,12 +626,6 @@ struct SessionStateIcon: View {
         case .ended: return (exitCode ?? 0) == 0 ? .secondary : .red
         }
     }
-}
-
-/// The sidebar filter: name, title, folder, and what is running or ran last.
-func sessionMatches(_ s: SessionInfo, _ lowercasedFilter: String) -> Bool {
-    [s.name, s.title, s.currentDir, s.command, s.program]
-        .contains { ($0 ?? "").lowercased().contains(lowercasedFilter) }
 }
 
 func abbreviatePath(_ path: String) -> String {
@@ -615,10 +727,14 @@ struct SidebarRail: View {
                     let total = app.workspaces.count
                     ForEach(Array(app.workspaces.enumerated()), id: \.element.id) { i, ws in
                         RailWorkspace(group: ws, digit: Self.shortcutDigit(i, of: total), current: ws.id == win.currentWorkspaceID,
-                                      sessions: count(in: ws.id), remote: hasRemote(ws.id),
+                                      sessions: count(in: ws.id), summary: app.summary(ofWorkspace: ws.id),
+                                      remote: hasRemote(ws.id),
                                       keysHeld: shortcutKeysHeld,
                                       action: { win.switchWorkspace(ws.id) },
-                                      showInSidebar: { win.showSidebar(workspace: ws.id) })
+                                      showInSidebar: {
+                                          win.switchWorkspace(ws.id, closeSidebar: false)
+                                          win.showSidebar(workspace: ws.id)
+                                      })
                     }
                     IconButton(symbol: "plus", label: "New Workspace", help: "New workspace (⌃⌘N)", size: 30) {
                         win.newWorkspacePrompt = true
@@ -682,6 +798,7 @@ struct RailWorkspace: View {
     let digit: Int?
     let current: Bool
     let sessions: Int
+    var summary = WorkspaceSummary()
     let remote: Bool
     /// ⌃⌘ is held: the hint is lit, ready for the digit.
     var keysHeld = false
@@ -696,6 +813,17 @@ struct RailWorkspace: View {
         Button(action: action) {
             VStack(spacing: 2) {
                 WorkspaceBadge(group: group, size: 30, current: current)
+                    .overlay(alignment: .topTrailing) {
+                        if summary.attention > 0 {
+                            AttentionBadge(count: summary.attention, failed: summary.failed > 0, size: 15)
+                                .overlay(Capsule().stroke(chrome.sidebar, lineWidth: 2))
+                                .offset(x: 5, y: -5)
+                        } else if summary.state == .running {
+                            Circle().fill(.blue).frame(width: 8, height: 8)
+                                .overlay(Circle().stroke(chrome.sidebar, lineWidth: 2))
+                                .offset(x: 3, y: -3)
+                        }
+                    }
                     .overlay(alignment: .bottomTrailing) {
                         if remote {
                             Circle().fill(.orange).frame(width: 9, height: 9)
@@ -725,11 +853,11 @@ struct RailWorkspace: View {
         }
         .buttonStyle(.plain)
         .onHover { hover = $0 }
-        .help("\(group.name): \(sessions) session\(sessions == 1 ? "" : "s")\(shortcut.map { " (\($0))" } ?? "")")
+        .help("\(group.name): \(summary.spoken)\(shortcut.map { " (\($0))" } ?? "")")
         .contextMenu {
             Button("Show in Sidebar", action: showInSidebar)
         }
-        .accessibilityLabel("Workspace \(group.name), \(sessions) session\(sessions == 1 ? "" : "s")\(remote ? ", remote device connected" : "")")
+        .accessibilityLabel("Workspace \(group.name), \(summary.spoken)\(remote ? ", remote device connected" : "")")
         .accessibilityAddTraits(current ? .isSelected : [])
         .accessibilityHint("Shows this workspace's tabs\(digit.map { ". Shortcut: Control-Command-\($0)" } ?? "")")
         .accessibilityAction(named: "Show in Sidebar", showInSidebar)

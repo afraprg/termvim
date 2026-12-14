@@ -302,7 +302,16 @@ flowchart LR
   state by shape as well as colour: filled (busy), ring (idle), exclamation (the
   last command failed), dashed (not running), cross (ended). The wording lives in
   `SessionSummary` (TermvimKit), is the same for VoiceOver in full words, and is
-  unit tested. The filter also matches the command and the folder.
+  unit tested.
+- **The sidebar lists workspaces, and says what each is doing.** A row has a mark
+  for the state that matters most, the name, a line such as "2 running · 1 done ·
+  1 idle" (`WorkspaceSummary`, unit tested), and on the right either how many
+  sessions wait for you or its ⌃⌘ shortcut. The current workspace is highlighted
+  with its groups and sessions under it. "Done" and "failed" mean a command finished
+  while its session was not on screen (`AppModel.unseenFinished`); the mark goes
+  once the session is shown or runs again, and the rail shows the same count. "Go
+  to…" at the top opens the command palette, which finds sessions by name,
+  command and folder.
 - **Temporary sessions** (⌘T; they end with their tab and leave the list) show "Keep" on hover;
   saved ones carry a small bookmark. Type style (the old italics) no longer
   carries meaning; the tooltip and VoiceOver say "temporary" or "saved".

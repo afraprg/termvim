@@ -19,6 +19,8 @@ struct CommandPalette: View {
         var subtitle: String?
         var symbol: String
         var shortcut: String?
+        /// Also searched, not shown: a session's command and program.
+        var keywords: [String] = []
         var run: () -> Void
     }
 
@@ -107,7 +109,8 @@ struct CommandPalette: View {
         return all.compactMap { item -> (Item, Int)? in
             let a = fuzzyScore(q, item.title)
             let b = item.subtitle.flatMap { fuzzyScore(q, $0) }.map { $0 / 2 }
-            guard let s = [a, b].compactMap({ $0 }).max() else { return nil }
+            let c = item.keywords.compactMap { fuzzyScore(q, $0) }.max().map { $0 / 2 }
+            guard let s = [a, b, c].compactMap({ $0 }).max() else { return nil }
             return (item, s)
         }
         .sorted { $0.1 > $1.1 }
@@ -123,7 +126,8 @@ struct CommandPalette: View {
             let dir = (s.currentDir ?? s.cwd).map(abbreviatePath)
             out.append(Item(id: "s:" + s.id, title: s.name,
                             subtitle: [ws, dir, s.isRunning ? nil : StatusIcon.describe(s.status)].compactMap { $0 }.joined(separator: " · "),
-                            symbol: s.isRunning ? "terminal" : "terminal.fill", shortcut: nil) { win.open(sessionID: s.id) })
+                            symbol: s.isRunning ? "terminal" : "terminal.fill", shortcut: nil,
+                            keywords: [s.command, s.program, s.title].compactMap { $0 }) { win.open(sessionID: s.id) })
         }
         let tab = win.selected
         let actions: [Item] = [

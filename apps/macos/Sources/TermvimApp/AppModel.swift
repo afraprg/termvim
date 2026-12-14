@@ -27,6 +27,9 @@ final class AppModel: ObservableObject {
     @Published var ticket: PairingTicket?
     @Published var availability: [TunnelAvailability] = []
     @Published var toast: String?
+    /// Sessions that finished a command while out of sight, with its exit
+    /// code: the sidebar's "done" and "failed" marks. Cleared once shown.
+    @Published var unseenFinished: [String: Int] = [:]
 
     private(set) var conn: CoreConnection?
     private var core: CoreProcess?
@@ -163,6 +166,27 @@ final class AppModel: ObservableObject {
     }
 
     var workspaces: [GroupInfo] { groups.filter { $0.isWorkspace } }
+
+    // MARK: - finished out of sight
+
+    /// A command that ends while its session is not on screen waits for the
+    /// user, as a mark in the sidebar, until they look at it or it runs again.
+    private func noteActivity(old: SessionInfo?, new: SessionInfo) {
+        if new.status != "running" || new.activity == "busy" {
+            markSeen([new.id])
+        } else if old?.activity == "busy", new.activity == "idle", !WindowModel.isShowing(session: new.id) {
+            unseenFinished[new.id] = new.lastExit ?? 0
+        }
+    }
+
+    func markSeen<S: Sequence>(_ ids: S) where S.Element == String {
+        for id in ids where unseenFinished[id] != nil { unseenFinished.removeValue(forKey: id) }
+    }
+
+    /// What a workspace's sessions are doing, for its sidebar and rail rows.
+    func summary(ofWorkspace id: String) -> WorkspaceSummary {
+        WorkspaceSummary(sessions.values.filter { workspace(of: $0.groupId)?.id == id }, unseen: unseenFinished)
+    }
 
     func children(of groupID: String) -> [GroupInfo] {
         groups.filter { $0.parentId == groupID }
@@ -390,10 +414,16 @@ final class AppModel: ObservableObject {
         case "tree.changed":
             scheduleTreeRefresh()
         case "session.updated":
-            if let d = data, let info = try? dec.decode(SessionInfo.self, from: d) { sessions[info.id] = info }
+            if let d = data, let info = try? dec.decode(SessionInfo.self, from: d) {
+                noteActivity(old: sessions[info.id], new: info)
+                sessions[info.id] = info
+            }
         case "session.removed":
             struct R: Decodable { var id: String }
-            if let d = data, let r = try? dec.decode(R.self, from: d) { sessions.removeValue(forKey: r.id) }
+            if let d = data, let r = try? dec.decode(R.self, from: d) {
+                sessions.removeValue(forKey: r.id)
+                markSeen([r.id])
+            }
         case "session.exited":
             scheduleTreeRefresh()
         case "settings.changed":

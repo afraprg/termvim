@@ -77,6 +77,7 @@ final class WindowModel: ObservableObject {
                 lastSelected[ws] = t.id
             }
             markWantsFocus()
+            markShownSeen()
         }
     }
     /// The active workspace (top-level group): its tabs are shown and new
@@ -88,16 +89,41 @@ final class WindowModel: ObservableObject {
     @Published var newWorkspacePrompt = false
     /// The window showing this model, so menu commands act on the key window.
     weak var window: NSWindow? {
-        didSet { if window != nil { Self.all.add(self) } }
+        didSet {
+            guard let window, window !== oldValue else { return }
+            Self.all.add(self)
+            // Coming back to a window (another Space, un-minimised) shows its
+            // tab: finished commands there are seen.
+            visibilityObservers = [NSWindow.didChangeOcclusionStateNotification, NSWindow.didBecomeKeyNotification].map {
+                NotificationCenter.default.addObserver(forName: $0, object: window, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.markShownSeen() }
+                }
+            }
+        }
     }
     private static let all = NSHashTable<WindowModel>.weakObjects()
+    private var visibilityObservers: [NSObjectProtocol] = []
+
+    /// Whether a session is in the selected tab of a window on screen.
+    static func isShowing(session id: String) -> Bool {
+        all.allObjects.contains { $0.isOnScreen && $0.selectedTab?.panes.contains { $0.sessionID == id } == true }
+    }
+
+    private var isOnScreen: Bool {
+        guard let w = window else { return false }
+        return w.isVisible && !w.isMiniaturized && w.occlusionState.contains(.visible)
+    }
+
+    private func markShownSeen() {
+        guard isOnScreen, let t = selectedTab else { return }
+        app.markSeen(t.panes.map(\.sessionID))
+    }
 
     /// The model of a terminal window; nil for Settings and other windows.
     static func model(for window: NSWindow?) -> WindowModel? {
         guard let window else { return nil }
         return all.allObjects.first { $0.window === window }
     }
-    @Published var sidebarFilter = ""
     /// The sidebar sliding over the terminal ("Show when needed" mode).
     @Published var sidebarPeek = false
     /// Workspace the sidebar should scroll to when it opens.
@@ -146,9 +172,10 @@ final class WindowModel: ObservableObject {
     }
 
     /// Shows a workspace's tabs, returning to the tab it showed last. A
-    /// workspace with no open tabs gets a new terminal.
-    func switchWorkspace(_ id: String) {
-        hideSidebarPeek()
+    /// workspace with no open tabs gets a new terminal. From the sidebar,
+    /// the sidebar stays open on the workspace's sessions.
+    func switchWorkspace(_ id: String, closeSidebar: Bool = true) {
+        if closeSidebar { hideSidebarPeek() }
         if let s = selected, let t = selectedTab, let ws = workspaceID(of: t) { lastSelected[ws] = s }
         workspaceID = id
         let visible = visibleTabs
@@ -160,7 +187,8 @@ final class WindowModel: ObservableObject {
             selected = nil
             newTab()
         }
-        focusTerminal()
+        // Keyboard focus stays in a sidebar that slides over the terminal.
+        if !sidebarPeek { focusTerminal() }
     }
 
     /// ⌃⌘↓ / ⌃⌘↑: the next or previous workspace in the rail.
