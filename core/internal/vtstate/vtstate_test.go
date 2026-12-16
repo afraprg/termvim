@@ -82,6 +82,80 @@ func TestSnapshotRoundTrip(t *testing.T) {
 	}
 }
 
+// Mouse modes are one tracking mode and one encoding, not flags: a snapshot
+// sets only the current ones and never resets one, because terminals turn
+// tracking off when any tracking mode is reset.
+func TestSnapshotMouseModes(t *testing.T) {
+	cases := []struct {
+		name, in, want string
+	}{
+		{"tcell", "\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1006l\x1b[?1000h\x1b[?1002h\x1b[?1006h", "\x1b[?1002h\x1b[?1006h"},
+		{"switch down", "\x1b[?1003h\x1b[?1000h", "\x1b[?1000h"},
+		{"reset another", "\x1b[?1003h\x1b[?1000l", ""},
+		{"off", "\x1b[?1002h\x1b[?1006h\x1b[?1002l", "\x1b[?1006h"},
+		{"x10", "\x1b[?9h", "\x1b[?9h"},
+		{"encoding", "\x1b[?1000h\x1b[?1006h\x1b[?1015h\x1b[?1006l", "\x1b[?1000h\x1b[?1015h"},
+		{"encoding off", "\x1b[?1000h\x1b[?1006h\x1b[?1006l", "\x1b[?1000h"},
+	}
+	mouse := []string{"9", "1000", "1001", "1002", "1003", "1005", "1006", "1015"}
+	for _, c := range cases {
+		src := New(20, 4, 10, nil)
+		src.Write([]byte(c.in))
+		snap := string(src.Snapshot(0))
+		var got strings.Builder
+		for _, m := range mouse {
+			if strings.Contains(snap, "\x1b[?"+m+"l") {
+				t.Errorf("%s: snapshot resets mouse mode %s: %q", c.name, m, snap)
+			}
+		}
+		for i := 0; i < len(snap); {
+			j := strings.Index(snap[i:], "\x1b[?")
+			if j < 0 {
+				break
+			}
+			i += j
+			k := strings.IndexAny(snap[i+3:], "hl")
+			seq := snap[i : i+3+k+1]
+			for _, m := range mouse {
+				if seq == "\x1b[?"+m+"h" {
+					got.WriteString(seq)
+				}
+			}
+			i += len(seq)
+		}
+		if got.String() != c.want {
+			t.Errorf("%s: snapshot sets %q, want %q", c.name, got.String(), c.want)
+		}
+		dst := New(20, 4, 10, nil)
+		dst.Write([]byte(snap))
+		if dst.mouse != src.mouse {
+			t.Errorf("%s: replayed mouse modes %+v, want %+v", c.name, dst.mouse, src.mouse)
+		}
+		src.Close()
+		dst.Close()
+	}
+}
+
+// A visible cursor is shown explicitly: SwiftTerm's reset keeps a hidden
+// cursor hidden, and the client may have been mid-frame (hidden) when the
+// snapshot came.
+func TestSnapshotShowsCursor(t *testing.T) {
+	src := New(20, 4, 10, nil)
+	defer src.Close()
+	src.Write([]byte("\x1b[?25lframe\x1b[2;3H\x1b[?25h"))
+	snap := src.Snapshot(0)
+	if !bytes.Contains(snap, []byte("\x1b[?25h")) || bytes.Contains(snap, []byte("\x1b[?25l")) {
+		t.Fatalf("snapshot of a visible cursor: %q", snap)
+	}
+	dst := New(20, 4, 10, nil)
+	defer dst.Close()
+	dst.Write([]byte("\x1b[?25l"))
+	dst.Write(snap)
+	if dst.emu.CursorHidden() {
+		t.Fatal("cursor still hidden after the snapshot")
+	}
+}
+
 func TestSnapshotAltScreen(t *testing.T) {
 	src := New(30, 5, 100, nil)
 	defer src.Close()

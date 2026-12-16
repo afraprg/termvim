@@ -129,7 +129,11 @@ sequenceDiagram
   terminal of the PTY size. It contains the scrollback tail, the
   alternate-screen switch, the screen cells with SGR, the cursor position/style/visibility,
   and the input modes (DECCKM, keypad, bracketed paste, mouse tracking/encoding,
-  focus events).
+  focus events). Mouse tracking (9, 1000–1003) and mouse encoding (1005, 1006, 1015)
+  are each one setting, followed as terminals do: only the current mode is set, and
+  none is reset, because resetting any tracking mode turns tracking off in xterm,
+  SwiftTerm and xterm.js. The cursor's visibility is always sent: SwiftTerm's reset
+  keeps a hidden cursor hidden.
 - The snapshot and the live stream share one lock, so a snapshot at offset *N* is
   always followed by exactly the bytes from *N*.
 - The PTY reader never sends a frame that ends inside a UTF-8 sequence or an escape

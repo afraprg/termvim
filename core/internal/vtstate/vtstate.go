@@ -18,6 +18,7 @@ import (
 type Terminal struct {
 	emu   *vt.Emulator
 	modes map[int]bool // DEC private modes explicitly set/reset by the program
+	mouse mouseModes
 	title string
 	cwd   string
 	bell  bool
@@ -72,11 +73,13 @@ func New(cols, rows, scrollback int, reply func([]byte)) *Terminal {
 		EnableMode: func(m ansi.Mode) {
 			if dm, ok := m.(ansi.DECMode); ok {
 				t.modes[int(dm)] = true
+				t.mouse.set(int(dm), true)
 			}
 		},
 		DisableMode: func(m ansi.Mode) {
 			if dm, ok := m.(ansi.DECMode); ok {
 				t.modes[int(dm)] = false
+				t.mouse.set(int(dm), false)
 			}
 		},
 	})
@@ -218,21 +221,46 @@ func (t *Terminal) RecentText(n int) string {
 func (t *Terminal) PlainText() string { return t.emu.String() }
 
 // restorableModes are re-applied after the screen contents in a snapshot.
-// 1049/1047 are handled separately; 25 comes from CursorHidden.
+// 1049/1047 are handled separately; 25 comes from CursorHidden; the mouse
+// modes come from mouseModes.
 var restorableModes = []int{
 	1,    // DECCKM application cursor keys
 	6,    // DECOM origin mode
 	7,    // DECAWM autowrap
-	9,    // X10 mouse
-	1000, // mouse normal tracking
-	1001, // mouse highlight
-	1002, // mouse button-event tracking
-	1003, // mouse any-event tracking
 	1004, // focus events
-	1005, // UTF-8 mouse encoding
-	1006, // SGR mouse encoding
-	1015, // urxvt mouse encoding
 	2004, // bracketed paste
+}
+
+// mouseModes follows the mouse tracking and encoding modes as terminals do.
+// Each group is one setting, not a set of flags: setting a mode replaces the
+// group's current one. Resetting any tracking mode turns tracking off (xterm,
+// SwiftTerm and xterm.js agree), and resetting the current encoding returns
+// to the default one.
+//
+// A snapshot must replay only the current modes, and only set them. Replayed
+// flag by flag, a program that resets every mode before setting the ones it
+// wants (tcell does: ?1000l ?1002l ?1003l ?1006l, then ?1000h ?1002h ?1006h)
+// got ?1002h then ?1003l, and its clients lost the mouse after every resize.
+type mouseModes struct {
+	tracking int // 9, 1000, 1001, 1002 or 1003; 0 is off
+	encoding int // 1005, 1006 or 1015; 0 is the default (X10) encoding
+}
+
+func (m *mouseModes) set(mode int, on bool) {
+	switch mode {
+	case 9, 1000, 1001, 1002, 1003:
+		if on {
+			m.tracking = mode
+		} else {
+			m.tracking = 0
+		}
+	case 1005, 1006, 1015:
+		if on {
+			m.encoding = mode
+		} else if m.encoding == mode {
+			m.encoding = 0
+		}
+	}
 }
 
 // Snapshot returns a byte stream that, written to a freshly reset terminal
@@ -302,8 +330,12 @@ func (t *Terminal) Snapshot(maxScrollback int) []byte {
 	b.WriteString("\x1b[")
 	b.WriteString(strconv.Itoa(ps))
 	b.WriteString(" q")
+	// Visibility either way: SwiftTerm's reset (RIS) keeps a hidden cursor
+	// hidden, so a client that was hidden mid-frame would stay so.
 	if t.emu.CursorHidden() {
 		b.WriteString("\x1b[?25l")
+	} else {
+		b.WriteString("\x1b[?25h")
 	}
 	for _, m := range restorableModes {
 		set, ok := t.modes[m]
@@ -316,6 +348,13 @@ func (t *Terminal) Snapshot(maxScrollback int) []byte {
 			b.WriteByte('h')
 		} else {
 			b.WriteByte('l')
+		}
+	}
+	for _, m := range []int{t.mouse.tracking, t.mouse.encoding} {
+		if m != 0 {
+			b.WriteString("\x1b[?")
+			b.WriteString(strconv.Itoa(m))
+			b.WriteByte('h')
 		}
 	}
 	if t.modes[66] {
