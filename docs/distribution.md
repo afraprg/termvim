@@ -37,7 +37,7 @@ the art is drawn on a larger canvas and a bigger window shows more background ra
 than white. `APP=` and `DMG=` override the input app and
 the output path, for a test build that must not replace a release.
 
-The version comes from `TERMVIM_VERSION` (default `0.1.4`). `scripts/build.sh` writes it
+The version comes from `TERMVIM_VERSION` (default `0.1.5`). `scripts/build.sh` writes it
 to `CFBundleShortVersionString` and stamps it into `termvimd` (`-X main.version`).
 
 ## Signing and notarization
