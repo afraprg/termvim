@@ -266,9 +266,11 @@ flowchart LR
   Clicking a badge in the rail, ⌃⌘1–9 or ⌃⌘↓/↑ switches workspace and returns to the
   tab it showed last; a workspace with no open tabs gets a new terminal. Opening a
   session from another workspace (sidebar, palette) switches to it. Closing the last
-  tab of a workspace shows its empty state; the window stays. New workspace: ⌃⌘N or
-  + in the rail, then a terminal opens in it. With more than one workspace the
-  single-tab title starts with the workspace name.
+  tab of a workspace shows its empty state while other workspaces have tabs in the
+  window; closing the window's last tab closes the window (the app keeps running,
+  and a click on its Dock icon opens a new window: `applicationShouldHandleReopen`).
+  New workspace: ⌃⌘N or + in the rail, then a terminal opens in it. With more than one
+  workspace the single-tab title starts with the workspace name.
 - **Workspace shortcuts are shown in the rail.** Under each badge, ⌃⌘1–8 by place
   and ⌃⌘9 on the last one (as ⌘9 picks the last tab); with more than nine, the ones
   in between have none. The hint uses the tabs' ⌘1 style: small and quiet, brighter

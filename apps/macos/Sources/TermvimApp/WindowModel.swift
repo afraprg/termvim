@@ -469,8 +469,9 @@ final class WindowModel: ObservableObject {
 
     private func remove(_ tabID: UUID) {
         guard tabs.contains(where: { $0.id == tabID }) else { return }
-        // The tab next to it in the same workspace takes its place; a
-        // workspace whose last tab closed shows its empty state.
+        // The tab next to it in the same workspace takes its place. A
+        // workspace whose last tab closed shows its empty state while other
+        // workspaces have tabs; the window's last tab closes the window.
         let visible = visibleTabs
         let v = visible.firstIndex { $0.id == tabID }
         let wasSelected = selected == tabID
@@ -478,6 +479,11 @@ final class WindowModel: ObservableObject {
             for p in t.panes { aiPanes.remove(p.id); aiCollapsed.remove(p.id) }
         }
         tabs.removeAll { $0.id == tabID }
+        if tabs.isEmpty {
+            selected = nil
+            window?.performClose(nil)
+            return
+        }
         if wasSelected {
             let rest = visible.filter { $0.id != tabID }
             selected = rest.isEmpty ? nil : rest[min(v ?? 0, rest.count - 1)].id

@@ -94,7 +94,7 @@ Termvim works like the terminal you know. These shortcuts get you most of the wa
 | Open a tab, split right, split down | ⌘T, ⌘D, ⇧⌘D |
 | Move between panes | ⌥⌘ and an arrow key, or click the pane |
 | Close a pane, or the tab if it has one pane | ⌘W (asks first if a program is running) |
-| Close a tab, close the window | ⌥⌘W, ⇧⌘W |
+| Close a tab, close the window | ⌥⌘W, ⇧⌘W (closing the last tab also closes the window) |
 | New workspace | ⌃⌘N, or **+** in the left rail |
 | Switch workspace | ⌃⌘↑ / ⌃⌘↓, ⌃⌘1–9, or click it in the rail |
 | Switch tab | ⇧⌘[ / ⇧⌘], ⌘1–9 |

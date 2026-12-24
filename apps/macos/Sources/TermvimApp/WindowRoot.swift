@@ -41,10 +41,7 @@ struct WindowRoot: View {
                 .padding(40)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             case .ready:
-                ready.onAppear {
-                    PairingWindowPresenter.shared.wire(openWindow)
-                    restore()
-                }
+                ready.onAppear { restore() }
             }
         }
         .foregroundStyle(chrome.foreground)
@@ -56,6 +53,8 @@ struct WindowRoot: View {
         .frame(minWidth: 640, minHeight: 360)
         .overlay(alignment: .bottom) { ToastView() }
         .focusedSceneObject(win)
+        // In every phase, so the Dock icon can reopen a window closed early.
+        .onAppear { PairingWindowPresenter.shared.wire(openWindow) }
         .onChange(of: win.tabs) { _, _ in persist() }
         .onChange(of: win.selected) { _, _ in persist() }
         .onChange(of: win.workspaceID) { _, _ in persist() }

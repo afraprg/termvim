@@ -87,6 +87,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
+    /// A click on the Dock icon with every window closed opens a terminal
+    /// window; SwiftUI does not do it by itself here. Minimised and hidden
+    /// windows are left to AppKit, which brings them back.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        MainActor.assumeIsolated {
+            guard !flag, !sender.isHidden, !sender.windows.contains(where: \.isMiniaturized),
+                  let open = PairingWindowPresenter.shared.open else { return true }
+            open("main")
+            return false
+        }
+    }
 }
 
 struct TermvimCommands: Commands {
