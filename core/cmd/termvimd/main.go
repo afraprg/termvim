@@ -36,7 +36,7 @@ import (
 	"termvim/core/internal/store"
 )
 
-var version = "0.1.5-dev"
+var version = "0.1.6-dev"
 
 func main() {
 	home, _ := os.UserHomeDir()
