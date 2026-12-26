@@ -193,10 +193,11 @@ export function NotPaired() {
       <main className="card">
         <Brand title="Termvim" />
         <p className="lead">This browser is not paired.</p>
+        <p className="muted">This address only opens your terminals in a browser you have already paired. To pair this one:</p>
         <ol className="howto">
           <li>On your Mac, open Termvim and choose Remote Access (⇧⌘R).</li>
           <li>Turn it on, then choose “Pair a Device”.</li>
-          <li>Scan the QR code with this device’s camera.</li>
+          <li>Scan the QR code with this device’s camera, or choose “Copy Link” there and open that link in this browser.</li>
         </ol>
       </main>
     </div>

@@ -126,6 +126,7 @@ private struct RemotePopover: View {
                     openWindow(id: "remote")
                     Task { try? await app.createPairing() }
                 }
+                .disabled(app.remote?.isConnecting == true)
                 Button("Manage…") { close(); openWindow(id: "remote") }
             }
         }

@@ -170,6 +170,13 @@ public struct RemoteStatus: Codable, Hashable, Sendable {
     public var localUrl: String?
     public var tunnel: TunnelStatus
     public var connected: Int
+
+    /// The tunnel has no working public address yet (or has lost it for now).
+    /// A pairing link made in this state would only hold the loopback address,
+    /// which other devices cannot open.
+    public var isConnecting: Bool {
+        enabled && tunnel.provider != "none" && (tunnel.state == "starting" || tunnel.state == "reconnecting")
+    }
 }
 
 public struct TunnelAvailability: Codable, Hashable, Sendable {

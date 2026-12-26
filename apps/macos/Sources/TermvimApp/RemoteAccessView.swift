@@ -99,8 +99,9 @@ private struct StatusHeader: View {
                     HStack(spacing: 6) {
                         Text(url).font(.callout.monospaced()).foregroundStyle(.secondary)
                             .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
-                        Button { copy(url); app.show("Address copied") } label: { Image(systemName: "doc.on.doc") }
-                            .buttonStyle(.borderless).help("Copy address").accessibilityLabel("Copy address")
+                        Button { copy(url); app.show("Address copied. New devices need a pairing link.") } label: { Image(systemName: "doc.on.doc") }
+                            .buttonStyle(.borderless).help("Copy address, for devices that are already paired")
+                            .accessibilityLabel("Copy address")
                     }
                 }
                 if let d = s.detail, !d.isEmpty {
@@ -505,6 +506,8 @@ private struct RemoteOnView: View {
         events = await app.auditEvents().filter { !ActivityLine.isRedundant(kind: $0.kind) }
     }
 
+    private var connecting: Bool { app.remote?.isConnecting == true }
+
     private func startPairing() {
         Task {
             do { try await app.createPairing(); pairError = nil } catch { pairError = error.localizedDescription }
@@ -520,6 +523,7 @@ private struct RemoteOnView: View {
                 Spacer()
                 if !app.devices.isEmpty && activeTicket == nil {
                     Button("Pair a Device", systemImage: "qrcode", action: startPairing)
+                        .disabled(connecting)
                 }
             }
             if app.devices.isEmpty {
@@ -533,6 +537,7 @@ private struct RemoteOnView: View {
                         if activeTicket == nil {
                             Button("Pair a Device", systemImage: "qrcode", action: startPairing)
                                 .buttonStyle(.borderedProminent).controlSize(.large).padding(.top, 4)
+                                .disabled(connecting)
                         }
                     }
                     .frame(maxWidth: .infinity)
@@ -543,6 +548,9 @@ private struct RemoteOnView: View {
                         DeviceRow(device: d, edit: { editing = d }, remove: { removing = d })
                     }
                 }
+            }
+            if connecting && activeTicket == nil {
+                Text("You can pair a device once the public address is ready.").font(.callout).foregroundStyle(.secondary)
             }
             if let pairError {
                 Label(pairError, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red).font(.callout)

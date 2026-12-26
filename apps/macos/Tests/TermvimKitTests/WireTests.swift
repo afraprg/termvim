@@ -2,6 +2,20 @@ import XCTest
 @testable import TermvimKit
 
 final class WireTests: XCTestCase {
+    /// Pairing waits for the public address: a link made earlier only holds the loopback one.
+    func testRemoteIsConnectingUntilTheTunnelIsOnline() throws {
+        func status(_ enabled: Bool, _ provider: String, _ state: String) throws -> RemoteStatus {
+            let json = #"{"enabled":\#(enabled),"connected":0,"tunnel":{"provider":"\#(provider)","state":"\#(state)","since":0}}"#
+            return try JSONDecoder().decode(RemoteStatus.self, from: Data(json.utf8))
+        }
+        XCTAssertTrue(try status(true, "cloudflare", "starting").isConnecting)
+        XCTAssertTrue(try status(true, "ngrok", "reconnecting").isConnecting)
+        XCTAssertFalse(try status(true, "cloudflare", "online").isConnecting)
+        XCTAssertFalse(try status(true, "cloudflare", "error").isConnecting)
+        XCTAssertFalse(try status(true, "none", "stopped").isConnecting)
+        XCTAssertFalse(try status(false, "cloudflare", "starting").isConnecting)
+    }
+
     func testDecodeOutput() throws {
         let b: [UInt8] = [0x01, 0, 0, 0, 7, 0, 0, 0, 0, 0, 0, 1, 0, 0x68, 0x69]
         XCTAssertEqual(try Wire.decodeFrame(b), .output(ch: 7, offset: 256, data: [0x68, 0x69]))
