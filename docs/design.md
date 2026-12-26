@@ -195,6 +195,10 @@ stateDiagram-v2
   to restore a dead process.
 - Closing a tab only detaches. Terminating is a separate, explicit action. The
   "close tab terminates ephemeral sessions" behaviour is a preference.
+- In the app, a shell that ends by itself (`exit`, ⌃D) closes its pane, and the tab with
+  its last pane. The pane stays, with Restart and Close, when the session was ended
+  with Terminate in the app, or when the shell failed within 2 s of starting. A non-zero
+  code alone does not count as a failure: `exit` passes on the last command's status.
 - Groups form a tree (`parent_id`); top-level groups are shown as *workspaces*.
 
 ### 2.8 Remote access

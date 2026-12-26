@@ -31,6 +31,11 @@ final class AppModel: ObservableObject {
     /// code: the sidebar's "done" and "failed" marks. Cleared once shown.
     @Published var unseenFinished: [String: Int] = [:]
 
+    /// When each running session was first seen running.
+    private var runningSince: [String: Date] = [:]
+    /// Sessions ended with Terminate: their panes stay and offer a restart.
+    private var terminating: Set<String> = []
+
     private(set) var conn: CoreConnection?
     private var core: CoreProcess?
     let router = ChannelRouter()
@@ -154,6 +159,27 @@ final class AppModel: ObservableObject {
         groups = tree.groups.sorted { ($0.sortOrder, $0.name) < ($1.sortOrder, $1.name) }
         sessions = Dictionary(uniqueKeysWithValues: tree.sessions.map { ($0.id, $0) })
         profiles = tree.profiles
+        tree.sessions.forEach(noteRunning)
+    }
+
+    private func noteRunning(_ s: SessionInfo) {
+        if !s.isRunning {
+            runningSince.removeValue(forKey: s.id)
+        } else if runningSince[s.id] == nil {
+            runningSince[s.id] = Date()
+        }
+    }
+
+    /// A shell ended: its panes close in every window, unless it was
+    /// terminated from the app or failed to start.
+    private func sessionExited(_ id: String, code: Int) {
+        let ranFor = runningSince.removeValue(forKey: id).map { Date().timeIntervalSince($0) } ?? 0
+        let terminated = terminating.remove(id) != nil
+        sessions[id]?.status = "exited"
+        sessions[id]?.exitCode = code
+        if !terminated, SessionInfo.exitClosesPane(code: code, ranFor: ranFor) {
+            WindowModel.closePanes(ofExited: id)
+        }
     }
 
     private func scheduleTreeRefresh() {
@@ -218,6 +244,7 @@ final class AppModel: ObservableObject {
         if let cwdFrom { body["cwdFrom"] = cwdFrom }
         let info = try await call("session.create", body, as: SessionInfo.self)
         sessions[info.id] = info
+        noteRunning(info)
         return info
     }
 
@@ -238,7 +265,13 @@ final class AppModel: ObservableObject {
     }
 
     func terminateSession(_ id: String) {
-        perform("Terminate") { try await self.call("session.terminate", ["id": id]) }
+        terminating.insert(id)
+        perform("Terminate") {
+            do { try await self.call("session.terminate", ["id": id]) } catch {
+                self.terminating.remove(id)
+                throw error
+            }
+        }
     }
 
     func foreground(_ id: String) async -> (busy: Bool, name: String) {
@@ -416,15 +449,20 @@ final class AppModel: ObservableObject {
         case "session.updated":
             if let d = data, let info = try? dec.decode(SessionInfo.self, from: d) {
                 noteActivity(old: sessions[info.id], new: info)
+                noteRunning(info)
                 sessions[info.id] = info
             }
         case "session.removed":
             struct R: Decodable { var id: String }
             if let d = data, let r = try? dec.decode(R.self, from: d) {
                 sessions.removeValue(forKey: r.id)
+                runningSince.removeValue(forKey: r.id)
+                terminating.remove(r.id)
                 markSeen([r.id])
             }
         case "session.exited":
+            struct E: Decodable { var id: String; var exitCode: Int }
+            if let d = data, let e = try? dec.decode(E.self, from: d) { sessionExited(e.id, code: e.exitCode) }
             scheduleTreeRefresh()
         case "settings.changed":
             Task { await refreshSettings() }

@@ -71,6 +71,14 @@ final class SessionSummaryTests: XCTestCase {
         XCTAssertEqual(try summary(#""name":"Terminal","status":"running","currentDir":"/Users/me/x""#).detail, "Idle · ~/x")
     }
 
+    func testExitClosesPaneUnlessTheShellFailedToStart() {
+        XCTAssertTrue(SessionInfo.exitClosesPane(code: 0, ranFor: 0.1))
+        // `false; exit` ends with 1, ⌃C then `exit` with 130.
+        XCTAssertTrue(SessionInfo.exitClosesPane(code: 1, ranFor: 30))
+        XCTAssertTrue(SessionInfo.exitClosesPane(code: 130, ranFor: 30))
+        XCTAssertFalse(SessionInfo.exitClosesPane(code: 127, ranFor: 0.1))
+    }
+
     func testNotRunningAndEnded() throws {
         var s = try summary(#""name":"Notes","status":"stopped","cwd":"/Users/me/notes""#)
         XCTAssertEqual(s.state, .notRunning)

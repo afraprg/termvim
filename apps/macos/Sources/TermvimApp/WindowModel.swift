@@ -449,17 +449,40 @@ final class WindowModel: ObservableObject {
     func closePane(_ tabID: UUID, pane paneID: UUID) {
         guard let tab = tabs.first(where: { $0.id == tabID }), let pane = tab.panes.first(where: { $0.id == paneID }) else { return }
         if !tab.isSplit { close(tabID); return }
-        closePanes([pane]) { [weak self] in
-            guard let self, let j = self.tabs.firstIndex(where: { $0.id == tabID }),
-                  let old = self.tabs[j].root.frames()[paneID], let rest = self.tabs[j].root.removing(paneID) else { return }
-            self.tabs[j].root = rest
-            self.aiPanes.remove(paneID)
-            self.aiCollapsed.remove(paneID)
-            if self.tabs[j].focusedPaneID == paneID {
-                // The pane that grows into the closed one's space takes the focus.
-                self.tabs[j].focusedPaneID = rest.pane(at: CGPoint(x: old.midX, y: old.midY)) ?? rest.panes[0].id
+        closePanes([pane]) { [weak self] in self?.removePane(tabID, pane: paneID) }
+    }
+
+    /// Takes one pane out of a split tab.
+    private func removePane(_ tabID: UUID, pane paneID: UUID) {
+        guard let j = tabs.firstIndex(where: { $0.id == tabID }),
+              let old = tabs[j].root.frames()[paneID], let rest = tabs[j].root.removing(paneID) else { return }
+        tabs[j].root = rest
+        aiPanes.remove(paneID)
+        aiCollapsed.remove(paneID)
+        if tabs[j].focusedPaneID == paneID {
+            // The pane that grows into the closed one's space takes the focus.
+            tabs[j].focusedPaneID = rest.pane(at: CGPoint(x: old.midX, y: old.midY)) ?? rest.panes[0].id
+        }
+        if selected == tabID { focusTerminal() }
+    }
+
+    /// Closes the panes of a session whose shell ended (`exit`, ⌃D), in every
+    /// window; a tab goes with its last pane.
+    static func closePanes(ofExited sessionID: String) {
+        for w in all.allObjects { w.closeExited(sessionID) }
+    }
+
+    private func closeExited(_ sessionID: String) {
+        for tab in tabs {
+            for pane in tab.panes where pane.sessionID == sessionID {
+                let c = controllers.removeValue(forKey: pane.id)
+                if tabs.first(where: { $0.id == tab.id })?.isSplit == true {
+                    removePane(tab.id, pane: pane.id)
+                } else {
+                    remove(tab.id)
+                }
+                c?.detach()
             }
-            if self.selected == tabID { self.focusTerminal() }
         }
     }
 

@@ -39,6 +39,14 @@ public struct SessionInfo: Codable, Identifiable, Hashable, Sendable {
     public var isRunning: Bool { status == "running" }
     public var isExited: Bool { status == "exited" }
 
+    /// Whether a pane closes when its shell ends by itself (`exit`, ⌃D).
+    /// `exit` passes on the last command's status, so a non-zero code alone
+    /// is no failure. A shell that fails right after it started (a broken
+    /// profile) keeps its pane, so the error can be read.
+    public static func exitClosesPane(code: Int, ranFor seconds: TimeInterval) -> Bool {
+        code == 0 || seconds >= 2
+    }
+
     /// The label shown in tabs and the sidebar: the program's title when it
     /// set one, otherwise the session name.
     public var displayTitle: String {
