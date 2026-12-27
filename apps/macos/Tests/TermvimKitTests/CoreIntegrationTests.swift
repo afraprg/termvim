@@ -100,6 +100,37 @@ final class CoreIntegrationTests: XCTestCase {
         try await inbox.waitFor(timeout: 10) { inbox.events.contains("session.exited") }
         conn.close()
     }
+
+    /// The app registers a channel when it gets the attach response. The
+    /// response must reach it before the reader hands over the first frame, or
+    /// a client that does not control the size never gets a screen.
+    func testAttachResponseArrivesBeforeTheFirstFrame() async throws {
+        let conn = try CoreConnection.connect(socketPath: endpoint.socketPath)
+        let log = Inbox()
+        conn.start(onEvent: nil, onFrame: { log.event("frame \($0.channel)") }, onClose: nil)
+        try await conn.hello(token: endpoint.token)
+        let tree = try await conn.call("tree.get", as: Tree.self)
+        let info = try await conn.call("session.create", [
+            "groupId": try XCTUnwrap(tree.groups.first).id, "name": "kit-attach", "ephemeral": true, "start": true, "cols": 49, "rows": 45,
+        ], as: SessionInfo.self)
+        for _ in 0..<20 {
+            conn.send("attach", ["session": info.id, "mode": "interactive"], as: AttachResult.self) { r in
+                // Slow on purpose: later frames must wait for this to return.
+                usleep(2000)
+                if case let .success(a) = r { log.event("attached \(a.ch)") }
+            }
+        }
+        try await log.waitFor(timeout: 10) { Set(log.events.filter { $0.hasPrefix("frame") }).count == 20 }
+        let events = log.events
+        for e in events where e.hasPrefix("attached") {
+            let ch = e.dropFirst("attached ".count)
+            let frame = try XCTUnwrap(events.firstIndex(of: "frame \(ch)"))
+            XCTAssertLessThan(try XCTUnwrap(events.firstIndex(of: e)), frame)
+        }
+        XCTAssertEqual(events.filter { $0.hasPrefix("attached") }.count, 20)
+        _ = try await conn.call("session.terminate", ["id": info.id])
+        conn.close()
+    }
 }
 
 /// Thread-safe collector for events and frames.

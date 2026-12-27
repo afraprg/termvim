@@ -96,11 +96,24 @@ public final class CoreConnection: @unchecked Sendable {
 
     /// Sends a request and decodes the response's `data`.
     public func call<T: Decodable>(_ t: String, _ data: [String: Any]? = nil, as: T.Type, timeout: TimeInterval = 15) async throws -> T {
-        let raw = try await call(t, data, timeout: timeout)
+        try Self.decode(try await call(t, data, timeout: timeout), t)
+    }
+
+    private static func decode<T: Decodable>(_ raw: Data?, _ t: String) throws -> T {
         do {
             return try JSONDecoder().decode(T.self, from: raw ?? Data("null".utf8))
         } catch {
             throw CoreError(code: "internal", message: "Unexpected response to \(t): \(error)")
+        }
+    }
+
+    /// Sends a request and hands over the decoded response before any later
+    /// event or frame is read. `attach` needs this: the channel's first frame
+    /// follows the response at once, and is lost if nobody listens yet.
+    public func send<T: Decodable>(_ t: String, _ data: [String: Any]? = nil, as: T.Type, timeout: TimeInterval = 15,
+                                   completion: @escaping (Result<T, Error>) -> Void) {
+        send(t, data, timeout: timeout) { r in
+            completion(r.flatMap { raw in Result { try Self.decode(raw, t) } })
         }
     }
 

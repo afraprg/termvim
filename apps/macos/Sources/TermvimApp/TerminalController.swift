@@ -316,22 +316,33 @@ final class TerminalController: NSObject, ObservableObject, TerminalViewDelegate
         var body: [String: Any] = ["session": sessionID, "mode": "interactive", "takeControl": true,
                                    "cols": localCols, "rows": localRows]
         if let offset { body["resume"] = offset }
-        Task {
-            defer { attaching = false }
-            do {
-                LaunchClock.mark("attach sent")
-                let r = try await conn.call("attach", body, as: AttachResult.self)
-                LaunchClock.mark("attached")
-                ch = r.ch
-                app.router.register(r.ch, self)
-                term.answersQueries = r.controller
-                state = AttachState(attached: true, controller: r.controller, interactive: r.interactive,
-                                    ptyCols: r.session.cols ?? localCols, ptyRows: r.session.rows ?? localRows)
-                if !wantAttached { detach() } else { host.needsLayout = true }
-            } catch {
-                state.error = error.localizedDescription
-            }
+        LaunchClock.mark("attach sent")
+        let router = app.router
+        conn.send("attach", body, as: AttachResult.self) { result in
+            // Still on the reader thread: the first frame is right behind the
+            // response, so the channel must be registered before returning.
+            if case let .success(r) = result { router.register(r.ch, self) }
+            DispatchQueue.main.async { MainActor.assumeIsolated { self.attachFinished(result) } }
         }
+    }
+
+    private func attachFinished(_ result: Result<AttachResult, Error>) {
+        switch result {
+        case let .success(r):
+            LaunchClock.mark("attached")
+            ch = r.ch
+            term.answersQueries = r.controller
+            state = AttachState(attached: true, controller: r.controller, interactive: r.interactive,
+                                ptyCols: r.session.cols ?? localCols, ptyRows: r.session.rows ?? localRows)
+            // Now, not at the next layout pass: the waiting snapshot must be
+            // parsed at the session's size, or its top rows scroll away.
+            if wantAttached { layoutTerminal() }
+        case let .failure(error):
+            state.error = error.localizedDescription
+        }
+        attaching = false
+        drain()
+        if !wantAttached { detach() }
     }
 
     func detach() {
@@ -397,6 +408,9 @@ final class TerminalController: NSObject, ObservableObject, TerminalViewDelegate
     }
 
     private func drain() {
+        // Frames that beat the attach response to the main thread wait for it;
+        // attachFinished drains them.
+        guard !attaching else { return }
         var out: [UInt8] = []
         func flush() {
             if !out.isEmpty {

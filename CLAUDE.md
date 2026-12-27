@@ -66,6 +66,9 @@ Run the app against a scratch data dir: `TERMVIM_DATA_DIR=/tmp/x build/Termvim.a
   action: add `.accessibilityAction(.default, …)`.
 - SwiftTerm 1.99.6 has no public screen accessor on macOS; `TermView.screen` reads it
   by reflection for VoiceOver. Check it after any SwiftTerm upgrade.
+- The core sends a channel's first frame right after the `attach` response. Register
+  the channel in `CoreConnection.send`'s completion (reader thread), not after an
+  `await`, or the frame is dropped and a pane sized by a phone stays blank.
 - macOS PTY reads are small (~170 B under load); keep the reader and the processor
   decoupled (`session.readLoop`).
 - Menu commands must act on `TermvimCommands.target` (the key window's
