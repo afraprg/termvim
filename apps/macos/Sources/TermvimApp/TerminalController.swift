@@ -16,6 +16,20 @@ final class TermView: TerminalView {
         set { flag.lock(); _answersQueries = newValue; flag.unlock() }
     }
 
+    // SwiftTerm does not say whether the cursor is hidden, only when it changes.
+    private nonisolated(unsafe) var _cursorHidden = false // under `flag`
+    private var cursorHidden: Bool { flag.lock(); defer { flag.unlock() }; return _cursorHidden }
+
+    nonisolated override func showCursor(source: Terminal) {
+        flag.lock(); _cursorHidden = false; flag.unlock()
+        super.showCursor(source: source)
+    }
+
+    nonisolated override func hideCursor(source: Terminal) {
+        flag.lock(); _cursorHidden = true; flag.unlock()
+        super.hideCursor(source: source)
+    }
+
     // MARK: - VoiceOver
     //
     // SwiftTerm exposes nothing to accessibility on macOS. The visible screen
@@ -39,6 +53,21 @@ final class TermView: TerminalView {
 
     /// True while a full-screen program (vim, less, top) uses the alternate screen.
     var isAlternateScreen: Bool { screen?.isCurrentBufferAlternate ?? false }
+
+    /// The wheel goes to the program, not to the scrollback.
+    var programUsesWheel: Bool { isAlternateScreen || (screen?.mouseMode ?? .off) != .off }
+
+    /// Showing the live screen, not the scrollback.
+    var isAtBottom: Bool { !canScroll || scrollPosition >= 1 }
+    var isAtTop: Bool { !canScroll || scrollPosition <= 0 }
+
+    /// The last row with text, and the cursor's row unless it is hidden.
+    var lastRows: (text: Int, cursor: Int?) {
+        guard let t = screen else { return (0, nil) }
+        var row = t.rows - 1
+        while row > 0, t.getLine(row: row)?.translateToString(trimRight: true).allSatisfy(\.isWhitespace) ?? true { row -= 1 }
+        return (row, cursorHidden ? nil : cursorRow)
+    }
 
     private func axScreen() -> (text: NSString, starts: [Int]) {
         guard let t = screen else { return ("", [0]) }
@@ -181,6 +210,20 @@ final class TerminalHostView: NSView {
         controller?.layoutTerminal()
     }
 
+    /// SwiftTerm's scrollWheel cannot be overridden from outside the package.
+    /// While the session has more rows than the pane, wheel events come here
+    /// first, to move over the rows that do not fit.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let v = super.hitTest(point)
+        if v != nil, NSApp.currentEvent?.type == .scrollWheel, controller?.viewport.overflows == true { return self }
+        return v
+    }
+
+    override func scrollWheel(with event: NSEvent) {
+        guard let c = controller else { return super.scrollWheel(with: event) }
+        if !c.panViewer(with: event) { c.term.scrollWheel(with: event) }
+    }
+
     /// Watches which view has the keys, so a click (or VoiceOver) into this
     /// terminal makes it the focused pane. SwiftTerm's becomeFirstResponder
     /// cannot be overridden from outside the package.
@@ -266,6 +309,11 @@ final class TerminalController: NSObject, ObservableObject, TerminalViewDelegate
     private var speakTask: Task<Void, Never>?
     private var skipEchoUntil: Date?
     private var axChangePending = false
+    /// The rows in view while another client's size does not fit the pane.
+    private(set) var viewport = ViewerViewport()
+    private var followTask: Task<Void, Never>?
+    private var wheelRest: CGFloat = 0
+    private var wheelPans = false
     /// True for the pane that should hold keyboard focus; set by the window.
     var wantsFocus = true
     /// The SwiftUI wrapper allowed to hold `host` (see TerminalRepresentable).
@@ -438,6 +486,7 @@ final class TerminalController: NSObject, ObservableObject, TerminalViewDelegate
             }
         }
         flush()
+        if viewport.overflows { followOutput() }
         if voiceOverActive { noteScreenChanged() }
     }
 
@@ -513,17 +562,92 @@ final class TerminalController: NSObject, ObservableObject, TerminalViewDelegate
         let r = fillRect
         guard r.width > 10, r.height > 10 else { return }
         if !state.attached || state.controller || state.ptyCols == 0 {
+            viewport = ViewerViewport()
             if term.frame != r { term.frame = r }
             if state.controller && state.attached && (localCols != state.ptyCols || localRows != state.ptyRows) {
                 scheduleResize()
             }
         } else {
             let c = cellSize
-            let f = NSRect(x: r.minX, y: r.minY,
-                           width: (CGFloat(state.ptyCols) * c.width).rounded(.up) + 0.5,
-                           height: (CGFloat(state.ptyRows) * c.height).rounded(.up) + 0.5)
-            if term.frame != f { term.frame = f }
+            let size = NSSize(width: (CGFloat(state.ptyCols) * c.width).rounded(.up) + 0.5,
+                              height: (CGFloat(state.ptyRows) * c.height).rounded(.up) + 0.5)
+            if term.frame.size != size { term.setFrameSize(size) } // before reading its rows
+            viewport.resize(rows: state.ptyRows, visible: Int(r.height / c.height))
+            if viewport.overflows { followNow() } else { placeViewer() }
         }
+    }
+
+    // MARK: - a session taller than the pane
+
+    /// Moves the terminal so that `viewport.top` is the first row in the pane.
+    private func placeViewer() {
+        let r = fillRect
+        // Without the padding once rows are hidden, or a slice of one would show in it.
+        let y = viewport.top == 0 ? r.minY : -(CGFloat(viewport.top) * cellSize.height).rounded()
+        let origin = NSPoint(x: r.minX, y: y)
+        if term.frame.origin != origin { term.setFrameOrigin(origin) }
+    }
+
+    private func followNow() {
+        followTask?.cancel()
+        followTask = nil
+        // In the scrollback the wheel decides what shows.
+        if term.isAtBottom {
+            let last = term.lastRows
+            viewport.follow(lastRow: last.text, cursor: last.cursor)
+        }
+        placeViewer()
+    }
+
+    /// Keeps the newest lines in view after output. Down at once; up only
+    /// when it lasts, as programs move the cursor up while they redraw.
+    private func followOutput() {
+        guard term.isAtBottom else { return }
+        var next = viewport
+        let last = term.lastRows
+        next.follow(lastRow: last.text, cursor: last.cursor)
+        if next.top >= viewport.top {
+            viewport = next
+            placeViewer()
+            followTask?.cancel()
+            followTask = nil
+            return
+        }
+        guard followTask == nil else { return } // steady output must not put it off
+        followTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 80_000_000)
+            guard !Task.isCancelled, let self, self.viewport.overflows else { return }
+            self.followNow()
+        }
+    }
+
+    /// Moves over the hidden rows. False when the terminal should scroll
+    /// instead: rows above the screen are in its scrollback.
+    func panViewer(with event: NSEvent) -> Bool {
+        guard viewport.overflows, event.scrollingDeltaY != 0 else { return false }
+        if event.phase == .began || (event.phase == [] && event.momentumPhase == []) {
+            wheelRest = 0
+            wheelPans = false
+        }
+        let up = event.scrollingDeltaY > 0
+        guard term.programUsesWheel || (up ? term.isAtTop : term.isAtBottom || viewport.panned) else { return false }
+        guard viewport.canPan(up: up) else {
+            // The rest of a swipe that moved the view must not reach the program:
+            // that counts as typing and would take the size from the phone.
+            return wheelPans && term.programUsesWheel
+        }
+        var lines = event.scrollingDeltaY
+        if event.hasPreciseScrollingDeltas {
+            wheelRest += lines
+            lines = (wheelRest / cellSize.height).rounded(.towardZero)
+            wheelRest -= lines * cellSize.height
+        } else {
+            lines = lines.rounded(up ? .up : .down)
+        }
+        _ = viewport.pan(Int(lines))
+        wheelPans = true
+        placeViewer()
+        return true
     }
 
     private func scheduleResize() {
@@ -560,7 +684,9 @@ final class TerminalController: NSObject, ObservableObject, TerminalViewDelegate
         conn.sendInput(ch: ch, bytes: data)
     }
 
-    func scrolled(source: TerminalView, position: Double) {}
+    func scrolled(source: TerminalView, position: Double) {
+        if viewport.overflows, !viewport.panned { followNow() }
+    }
 
     func rangeChanged(source: TerminalView, startY: Int, endY: Int) {}
 

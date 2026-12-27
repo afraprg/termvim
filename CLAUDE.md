@@ -69,6 +69,9 @@ Run the app against a scratch data dir: `TERMVIM_DATA_DIR=/tmp/x build/Termvim.a
 - The core sends a channel's first frame right after the `attach` response. Register
   the channel in `CoreConnection.send`'s completion (reader thread), not after an
   `await`, or the frame is dropped and a pane sized by a phone stays blank.
+- SwiftTerm's `scrollWheel` can't be overridden either. While a session has more rows
+  than the pane, `TerminalHostView.hitTest` takes wheel events and `panViewer` moves
+  over the hidden rows; check it after a SwiftTerm upgrade.
 - macOS PTY reads are small (~170 B under load); keep the reader and the processor
   decoupled (`session.readLoop`).
 - Menu commands must act on `TermvimCommands.target` (the key window's

@@ -164,7 +164,8 @@ scrollback and the cursor keeps its line (`vtstate.Terminal.Resize`).
 One PTY has one size. Each session has at most one **controller** attachment:
 
 - Only the controller's `resize` is applied. Passive viewers render at the PTY size
-  (the web client scales its font to fit or lets you pan).
+  (the web client scales its font to fit or lets you pan; the Mac app keeps the newest
+  lines in view and the wheel moves over rows that do not fit, see `ViewerViewport`).
 - A client becomes controller by attaching with `takeControl` while no controller
   exists, by explicit `control.take`, or (desktop only) by typing into the session.
 - Read-only attachments can never be controller or send input.
