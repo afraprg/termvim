@@ -23,28 +23,26 @@ struct TopBar: View {
     }
 
     var body: some View {
-        ZStack {
+        Group {
             if tabs.count <= 1 {
-                // Centred in the window, whatever sits at the edges.
-                Text(singleTitle)
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(chrome.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .padding(.horizontal, 190)
-                    .allowsHitTesting(false)
-                    .accessibilityAddTraits(.isHeader)
-            }
-            HStack(spacing: 0) {
-                Color.clear.frame(width: leadingInset)
-                if tabs.count <= 1 {
-                    Spacer(minLength: 8)
-                } else {
-                    tabStrip
+                TitleLayout(leading: leadingInset) {
+                    Text(singleTitle)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(chrome.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .frame(maxWidth: .infinity)
+                        .clipped()
+                        .allowsHitTesting(false)
+                        .accessibilityAddTraits(.isHeader)
+                    controls
                 }
-                RemoteChip().padding(.leading, 8)
-                AIToggle(win: win).padding(.leading, 4)
-                newTabButton.padding(.horizontal, 6)
+            } else {
+                HStack(spacing: 0) {
+                    Color.clear.frame(width: leadingInset)
+                    tabStrip
+                    controls
+                }
             }
         }
         .frame(height: height)
@@ -57,6 +55,14 @@ struct TopBar: View {
                 renaming = nil
             }
             Button("Cancel", role: .cancel) { renaming = nil }
+        }
+    }
+
+    private var controls: some View {
+        HStack(spacing: 0) {
+            RemoteChip().padding(.leading, 8)
+            AIToggle(win: win).padding(.leading, 4)
+            newTabButton.padding(.horizontal, 6)
         }
     }
 
@@ -142,6 +148,30 @@ struct TopBar: View {
             Task { @MainActor in win.move(id, before: target) }
         }
         return true
+    }
+}
+
+/// The title bar with one tab: the title, then the controls at the trailing
+/// edge. The controls' width changes with the remote chip, so the title is
+/// placed around their real size (see TitlePlacement).
+private struct TitleLayout: Layout {
+    var leading: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let ideal = subviews.map { $0.sizeThatFits(.unspecified) }
+        return CGSize(width: proposal.width ?? leading + ideal.reduce(0) { $0 + $1.width },
+                      height: proposal.height ?? ideal.map(\.height).max() ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard subviews.count == 2 else { return }
+        let controls = subviews[1].sizeThatFits(.unspecified)
+        subviews[1].place(at: CGPoint(x: bounds.maxX, y: bounds.midY), anchor: .trailing, proposal: ProposedViewSize(controls))
+        // Rounded up: a fraction of a point short would add an ellipsis.
+        let ideal = subviews[0].sizeThatFits(.unspecified)
+        let span = TitlePlacement.span(title: ideal.width.rounded(.up), bar: bounds.width, leading: leading, controls: controls.width)
+        subviews[0].place(at: CGPoint(x: bounds.minX + span.x, y: bounds.midY), anchor: .leading,
+                          proposal: ProposedViewSize(width: span.width, height: ideal.height))
     }
 }
 
