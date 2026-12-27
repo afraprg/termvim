@@ -59,10 +59,13 @@ struct AIDock: View {
         .background(chrome.sidebar, ignoresSafeAreaEdges: [])
         .overlay(alignment: .top) { edge }
         .task(id: sessionID) { await ai.load(sessionID) }
-        .onChange(of: win.aiFocusRequest.n) { _, _ in
-            if win.aiFocusRequest.pane == paneID { composerFocused = true }
+        // Not in onAppear: the message box is not in the window yet then, and
+        // SwiftUI drops the request, leaving the keys going to the shell.
+        .task(id: win.aiFocusRequest.n) {
+            guard win.aiFocusRequest.pane == paneID else { return }
+            win.aiFocusRequest.pane = nil
+            composerFocused = true
         }
-        .onAppear { if win.aiFocusRequest.pane == paneID { composerFocused = true } }
         .onChange(of: composerFocused) { _, f in if f { onFocusPane() } }
         // A question or an approval opens the drawer so it can be answered.
         .onChange(of: conv?.needsUser?.id) { _, id in
